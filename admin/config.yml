@@ -25,3 +25,18 @@ collections:
           - {label: "Facebook URL", name: "facebook", widget: "string", required: false}
           - {label: "X URL", name: "x_url", widget: "string", required: false}
           - {label: "Hero image", name: "hero_image", widget: "image", required: false}
+      - name: "announcements"
+        label: "Announcements"
+        file: "_data/announcements.json"
+        format: "json"
+        fields:
+          - label: "Updates"
+            name: "items"
+            widget: "list"
+            summary: "{{fields.title}} — {{fields.date}}"
+            fields:
+              - {label: "Title", name: "title", widget: "string"}
+              - {label: "Date", name: "date", widget: "datetime", date_format: "YYYY-MM-DD", time_format: false, format: "YYYY-MM-DD"}
+              - {label: "Announcement", name: "body", widget: "text"}
+              - {label: "Published", name: "published", widget: "boolean", default: true}
+              - {label: "Image", name: "image", widget: "image", required: false}
