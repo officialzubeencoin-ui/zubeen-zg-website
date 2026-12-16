@@ -79,3 +79,18 @@ a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,s
 @keyframes zg-line-sweep{0%,100%{transform:scaleX(.18);opacity:.25}50%{transform:scaleX(1);opacity:.9}}
 @keyframes zg-title-glow{from{text-shadow:0 0 0 rgba(220,225,235,0)}to{text-shadow:0 0 22px rgba(220,225,235,.16)}}
 @media(prefers-reduced-motion:reduce){.hero::before,.hero::after,.hero h1{animation:none!important}}
+
+
+
+/* ZUBEEN launch countdown display */
+.launch-timer{text-align:center;background:radial-gradient(ellipse at 50% 35%,#252a33 0%,#08090b 68%)}
+.launch-timer>small{display:block}
+.launch-timer h2{margin-bottom:12px}
+.timer-caption{margin:0 auto 28px!important;color:#e8eaed!important;font-size:clamp(14px,2vw,18px)!important;letter-spacing:3px;font-weight:700}
+.countdown{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;max-width:760px;margin:0 auto}
+.countdown>div{padding:24px 10px;background:#11151b;border:1px solid #555e6b;box-shadow:0 10px 35px #0006}
+.countdown strong{display:block;font:800 clamp(34px,7vw,64px)/1 Manrope;letter-spacing:-2px;color:#fff;font-variant-numeric:tabular-nums}
+.countdown span{display:block;margin-top:12px;color:#aeb5bf;font-size:10px;letter-spacing:2px}
+.timer-status{margin:22px auto 0!important;color:#d0d4da!important;font-size:14px!important}
+.timer-disclaimer{max-width:720px;margin:16px auto 0!important;color:#858c96!important;font-size:11px!important}
+@media(max-width:480px){.countdown{gap:7px}.countdown>div{padding:18px 4px}.countdown strong{font-size:clamp(25px,8vw,38px)}.countdown span{font-size:8px;letter-spacing:1px}}
