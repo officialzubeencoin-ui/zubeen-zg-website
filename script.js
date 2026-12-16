@@ -190,7 +190,7 @@ fetch('/_data/faq.json')
         soon(settings.status === 'stopped' ? 'Countdown stopped by the administrator.' : 'The launch countdown has not started.');
         return;
       }
-      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(settings.launch_date || '') || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(settings.launch_time || '')) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(settings.launch_date || '') || !/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.launch_time || '')) {
         soon('The administrator must set a valid launch date and time.'); return;
       }
       const target = new Date(settings.launch_date + 'T' + settings.launch_time + ':00+05:30').getTime();
