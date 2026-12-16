@@ -24,3 +24,12 @@
 .contact-submit{justify-self:start;margin-top:10px;padding:13px 22px;background:#e8eaed;color:#08090b;border:0;font-weight:700;letter-spacing:1px;cursor:pointer}
 .hidden-field{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
 .contact-form-title{margin-top:42px;font:700 23px Manrope}
+
+
+.faq-list{max-width:850px;margin-top:28px}
+.faq-item{border-bottom:1px solid #292d33;padding:18px 0}
+.faq-item summary{color:#f5f6f7;font:700 18px Manrope;cursor:pointer;list-style:none}
+.faq-item summary::-webkit-details-marker{display:none}
+.faq-item summary:after{content:'+';float:right;color:#aeb5bf;font-size:22px}
+.faq-item[open] summary:after{content:'−'}
+.faq-item p,.empty-faq{color:#b8bec6;max-width:760px}
