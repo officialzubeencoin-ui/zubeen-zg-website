@@ -4,5 +4,11 @@
   "roadmap1": "Community identity and website.",
   "roadmap2": "Build respectful conversations and share verified updates.",
   "roadmap3": "Publish verified token details only after confirmation.",
-  "email": "officialzubeencoin@gmail.com"
+  "email": "officialzubeencoin@gmail.com",
+  "announcement": "",
+  "show_announcement": false,
+  "instagram": "https://www.instagram.com/theunknown__2027",
+  "facebook": "https://www.facebook.com/profile.php?id=61597433551426",
+  "x_url": "https://x.com/zubeencoin",
+  "hero_image": ""
 }
