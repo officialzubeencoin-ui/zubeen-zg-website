@@ -1,0 +1,20 @@
+backend:
+  name: github
+  repo: officialzubeencoin-ui/zubeen-zg-website
+  branch: main
+media_folder: "images/uploads"
+public_folder: "/images/uploads"
+collections:
+  - name: "pages"
+    label: "Website Pages"
+    files:
+      - name: "homepage"
+        label: "Homepage content"
+        file: "_data/homepage.yml"
+        fields:
+          - {label: "Tagline", name: "tagline", widget: "string"}
+          - {label: "About text", name: "about", widget: "text"}
+          - {label: "Roadmap stage 1", name: "roadmap1", widget: "string"}
+          - {label: "Roadmap stage 2", name: "roadmap2", widget: "string"}
+          - {label: "Roadmap stage 3", name: "roadmap3", widget: "string"}
+          - {label: "Contact email", name: "email", widget: "string"}
