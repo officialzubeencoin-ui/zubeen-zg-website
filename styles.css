@@ -10,3 +10,9 @@
 .announcement-card time{font-size:12px;color:#aeb5bf;letter-spacing:1px}
 .announcement-card p,.empty-updates{color:#b8bec6}
 .announcement-card img{display:block;width:100%;max-height:240px;object-fit:cover;margin-top:16px}
+
+.gallery-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-top:28px}
+.gallery-item{margin:0;padding:12px;background:#111317;border:1px solid #292d33}
+.gallery-item img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
+.gallery-item figcaption{padding:12px 4px 4px;color:#c8ccd2;font-size:13px}
+.empty-gallery{color:#b8bec6}
