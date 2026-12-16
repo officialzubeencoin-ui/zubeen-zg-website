@@ -11,6 +11,7 @@ collections:
       - name: "homepage"
         label: "Homepage content"
         file: "_data/homepage.json"
+        format: "json"
         fields:
           - {label: "Tagline", name: "tagline", widget: "string"}
           - {label: "About text", name: "about", widget: "text"}
@@ -18,3 +19,9 @@ collections:
           - {label: "Roadmap stage 2", name: "roadmap2", widget: "string"}
           - {label: "Roadmap stage 3", name: "roadmap3", widget: "string"}
           - {label: "Contact email", name: "email", widget: "string"}
+          - {label: "Announcement text", name: "announcement", widget: "text", required: false}
+          - {label: "Show announcement", name: "show_announcement", widget: "boolean", default: false, required: false}
+          - {label: "Instagram URL", name: "instagram", widget: "string", required: false}
+          - {label: "Facebook URL", name: "facebook", widget: "string", required: false}
+          - {label: "X URL", name: "x_url", widget: "string", required: false}
+          - {label: "Hero image", name: "hero_image", widget: "image", required: false}
