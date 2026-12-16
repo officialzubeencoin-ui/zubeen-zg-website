@@ -82,3 +82,12 @@ collections:
               - {label: "Not started / Reset", value: "idle"}
               - {label: "Start countdown", value: "running"}
               - {label: "Stop countdown", value: "stopped"}
+
+      - name: "market_dashboard"
+        label: "Live Market Dashboard"
+        file: "_data/market-dashboard.json"
+        format: "json"
+        fields:
+          - {label: "Enable public dashboard", name: "enabled", widget: "boolean", default: true}
+          - {label: "Solana token mint address", name: "mint_address", widget: "string", hint: "Public token mint address only. Do not enter a private key or recovery phrase."}
+          - {label: "Admin wallet public address", name: "admin_wallet_address", widget: "string", hint: "Public Phantom wallet address only. Read-only connection."}
