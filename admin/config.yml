@@ -67,3 +67,18 @@ collections:
               - {label: "Question", name: "question", widget: "string"}
               - {label: "Answer", name: "answer", widget: "text"}
               - {label: "Published", name: "published", widget: "boolean", default: true}
+
+      - name: "launch_timer"
+        label: "Coin Launch Timer"
+        file: "_data/launch-timer.json"
+        format: "json"
+        fields:
+          - {label: "Launch date (IST)", name: "launch_date", widget: "date", format: "YYYY-MM-DD"}
+          - {label: "Launch time (IST, 24-hour)", name: "launch_time", widget: "string", hint: "Use HH:MM, for example 20:30"}
+          - label: "Timer control"
+            name: "status"
+            widget: "select"
+            options:
+              - {label: "Not started / Reset", value: "idle"}
+              - {label: "Start countdown", value: "running"}
+              - {label: "Stop countdown", value: "stopped"}
