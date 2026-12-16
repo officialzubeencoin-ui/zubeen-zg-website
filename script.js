@@ -44,3 +44,43 @@ fetch('/_data/homepage.json')
     }
   })
   .catch(error => console.warn('Using built-in homepage content:', error));
+
+
+// Load published community announcements from the CMS-managed JSON file.
+fetch('/_data/announcements.json')
+  .then(response => {
+    if (!response.ok) throw new Error('Announcements could not be loaded');
+    return response.json();
+  })
+  .then(data => {
+    const container = document.getElementById('announcements-list');
+    if (!container) return;
+    const items = Array.isArray(data.items) ? data.items.filter(item => item && item.published) : [];
+    if (!items.length) {
+      container.innerHTML = '<p class="empty-updates">No announcements have been published yet.</p>';
+      return;
+    }
+    container.replaceChildren();
+    items.sort((a,b) => (b.date || '').localeCompare(a.date || ''));
+    items.forEach(item => {
+      const article = document.createElement('article');
+      article.className = 'announcement-card';
+      const heading = document.createElement('h3');
+      heading.textContent = item.title || 'Community update';
+      const date = document.createElement('time');
+      date.textContent = item.date || '';
+      if (item.date) date.dateTime = item.date;
+      const body = document.createElement('p');
+      body.textContent = item.body || '';
+      article.append(heading,date,body);
+      if (item.image) {
+        const img = document.createElement('img');
+        img.src = item.image;
+        img.alt = '';
+        img.loading = 'lazy';
+        article.append(img);
+      }
+      container.append(article);
+    });
+  })
+  .catch(error => console.warn('Announcements unavailable:', error));
