@@ -244,3 +244,45 @@ fetch('/_data/faq.json')
     } catch(error) { put('status','Data feed temporarily unavailable');put('updated','Could not load current figures. Please try again later.'); }
   }).catch(()=>unavailable('Admin market settings unavailable'));
 })();
+
+
+// ZUBEEN customer support chat: FAQ-based instant replies with Netlify admin tickets.
+(() => {
+  const launcher=document.getElementById('chat-launcher');
+  const panel=document.getElementById('chat-panel');
+  const close=document.getElementById('chat-close');
+  const messages=document.getElementById('chat-messages');
+  const chatForm=document.getElementById('chat-form');
+  const input=document.getElementById('chat-input');
+  const escalation=document.getElementById('chat-escalation');
+  const ticketForm=document.getElementById('support-ticket-form');
+  if(!launcher||!panel||!messages||!chatForm||!ticketForm)return;
+  const openChat=()=>{panel.hidden=false;launcher.setAttribute('aria-expanded','true');input.focus();};
+  const closeChat=()=>{panel.hidden=true;launcher.setAttribute('aria-expanded','false');launcher.focus();};
+  launcher.addEventListener('click',()=>panel.hidden?openChat():closeChat());
+  close.addEventListener('click',closeChat);
+  const addMessage=(text,who)=>{const bubble=document.createElement('div');bubble.className='chat-bubble '+who;bubble.textContent=text;messages.append(bubble);messages.scrollTop=messages.scrollHeight;};
+  const showEscalation=(issue)=>{escalation.hidden=false;const box=document.getElementById('support-issue');if(box&&!box.value)box.value=issue;escalation.scrollIntoView({block:'nearest',behavior:'smooth'});};
+  const answer=(raw)=>{
+    const q=raw.toLowerCase();
+    if(/\b(hello|hi|hey|good morning|good evening)\b/.test(q))return 'Hello! I can help with project information, launch status, the website, community registration and contact details.';
+    if(/\b(launch|launch date|when.*launch|token.*available|buy|purchase)\b/.test(q))return 'ZUBEEN (ZG) is currently listed as pre-launch. No confirmed token mint address or official launch date is published here. Please rely only on verified announcements; this bot cannot confirm a launch or arrange purchases.';
+    if(/\b(price|market price|value|sell|trading|chart)\b/.test(q))return 'The market dashboard displays verified public data only when a token mint and active market are available. No price or profit is guaranteed. If the dashboard appears incorrect, I can send a report to the admin.';
+    if(/\b(wallet|phantom|sol|solana|connect)\b/.test(q))return 'The project is intended for Solana. Never share your wallet recovery phrase or private key. The team will never need them. For a wallet or transaction problem, please send a support ticket to the admin.';
+    if(/\b(register|registration|join|community form)\b/.test(q))return 'Use the Join the Community section on the website. It is a free community-interest form, not a token purchase, investment or wallet-registration form.';
+    if(/\b(official|affiliated|zubeen garg|permission|rights)\b/.test(q))return 'ZUBEEN (ZG) is an independent, unofficial fan tribute. It is not affiliated with, endorsed by or authorized by Zubeen Garg, his family, estate or representatives.';
+    if(/\b(contact|email|admin|team|social)\b/.test(q))return 'You can use the Contact section on the website. If your issue needs personal attention, use the Send to admin form below and include an email address for a reply.';
+    if(/\b(website|blank|not loading|error|bug|broken|problem|issue|not working)\b/.test(q))return 'I can’t diagnose that reliably from chat alone. Please send the details using the admin support form below, including what page you were using and what happened.';
+    return null;
+  };
+  const send=(text)=>{const trimmed=text.trim();if(!trimmed)return;addMessage(trimmed,'user');const reply=answer(trimmed);if(reply){addMessage(reply,'bot');if(/\b(wallet|phantom|transaction|bug|broken|not working|error)\b/i.test(trimmed))showEscalation(trimmed);}else{addMessage('I’m not confident I can solve this automatically. I can forward your question to the admin team. Please complete the support form below.','bot');showEscalation(trimmed);}};
+  chatForm.addEventListener('submit',event=>{event.preventDefault();const value=input.value;input.value='';send(value);});
+  document.querySelectorAll('[data-chat-question]').forEach(button=>button.addEventListener('click',()=>send(button.getAttribute('data-chat-question')||'')));
+  ticketForm.addEventListener('submit',async event=>{
+    event.preventDefault();const status=document.getElementById('support-form-status');const submit=ticketForm.querySelector('button[type="submit"]');
+    if(!ticketForm.reportValidity())return;submit.disabled=true;submit.textContent='Sending…';status.textContent='Sending your support request…';
+    try{const data=new URLSearchParams(new FormData(ticketForm));const response=await fetch('/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data.toString()});if(!response.ok)throw new Error('Submission failed');status.textContent='Your support request has been submitted. The admin team can review it in Netlify Forms.';ticketForm.reset();addMessage('Your support request was submitted to the admin inbox. Please keep an eye on your email for a reply.','bot');}
+    catch(error){status.textContent='Could not submit right now. Please use the Contact section to send your message.';}
+    finally{submit.disabled=false;submit.textContent='Send to admin';}
+  });
+})();
