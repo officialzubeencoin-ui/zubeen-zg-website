@@ -190,6 +190,157 @@
         transition-duration: 0.01ms !important;
       }
     }
+
+    /* Premium CMS workspace refinement */
+    #nc-root {
+      color: var(--platinum-white) !important;
+      font-family: 'DM Sans', sans-serif !important;
+      padding: 18px clamp(12px, 2vw, 28px) 40px;
+    }
+    #nc-root button, #nc-root a, #nc-root input, #nc-root textarea, #nc-root select {
+      font-family: 'DM Sans', sans-serif !important;
+    }
+    #nc-root h1, #nc-root h2, #nc-root h3, #nc-root h4 {
+      color: var(--platinum-white) !important;
+      font-family: 'Manrope', sans-serif !important;
+      letter-spacing: -0.025em;
+    }
+    #nc-root [class*="AppHeader"],
+    #nc-root [class*="SidebarContainer"],
+    #nc-root [class*="CollectionSidebar"],
+    #nc-root aside {
+      background: rgba(11,11,13,.98) !important;
+      border-color: var(--border-gold) !important;
+      color: var(--platinum-white) !important;
+    }
+    #nc-root [class*="MainContainer"],
+    #nc-root [class*="CollectionMain"],
+    #nc-root [class*="CollectionPage"],
+    #nc-root [class*="EditorContainer"],
+    #nc-root [class*="ViewContainer"] {
+      background: transparent !important;
+      color: var(--platinum-white) !important;
+    }
+    #nc-root [class*="CollectionTop"],
+    #nc-root [class*="CollectionHeader"],
+    #nc-root [class*="PageHeader"] {
+      background: linear-gradient(135deg, rgba(214,180,106,.12), rgba(18,18,22,.96)) !important;
+      border: 1px solid var(--border-gold) !important;
+      border-radius: 14px !important;
+      color: var(--platinum-white) !important;
+      box-shadow: 0 12px 34px rgba(0,0,0,.22);
+    }
+    #nc-root [class*="Card"],
+    #nc-root [class*="ListCard"],
+    #nc-root [class*="ControlPaneContainer"],
+    #nc-root [class*="EntryCard"],
+    #nc-root [class*="Toolbar"] {
+      background: linear-gradient(145deg, rgba(23,23,27,.98), rgba(13,13,16,.98)) !important;
+      border: 1px solid rgba(214,180,106,.22) !important;
+      border-radius: 12px !important;
+      color: var(--platinum-white) !important;
+      box-shadow: 0 8px 24px rgba(0,0,0,.18);
+    }
+    #nc-root [class*="Card"]:hover,
+    #nc-root [class*="ListCard"]:hover,
+    #nc-root [class*="EntryCard"]:hover {
+      border-color: rgba(214,180,106,.55) !important;
+      transform: translateY(-1px);
+      transition: border-color .2s ease, transform .2s ease;
+    }
+    #nc-root [class*="Sidebar"] a,
+    #nc-root [class*="Sidebar"] button,
+    #nc-root [class*="Sidebar"] span {
+      color: var(--silver-soft) !important;
+    }
+    #nc-root [class*="Sidebar"] [aria-current="page"],
+    #nc-root [class*="Sidebar"] [class*="active"] {
+      background: rgba(214,180,106,.13) !important;
+      color: var(--gold-champagne) !important;
+      border-left: 3px solid var(--gold-champagne) !important;
+    }
+    #nc-root button {
+      border-radius: 9px !important;
+      transition: transform .18s ease, border-color .18s ease, filter .18s ease !important;
+    }
+    #nc-root button:hover { filter: brightness(1.08); }
+    #nc-root input, #nc-root textarea, #nc-root select {
+      min-height: 42px;
+      border-radius: 8px !important;
+      background: #0b0b0d !important;
+      color: var(--platinum-white) !important;
+      border: 1px solid rgba(199,203,209,.28) !important;
+    }
+    #nc-root input:focus, #nc-root textarea:focus, #nc-root select:focus {
+      outline: 2px solid rgba(214,180,106,.35) !important;
+      border-color: var(--gold-champagne) !important;
+    }
+    #nc-root label, #nc-root [class*="FieldLabel"] { color: var(--silver-soft) !important; }
+    #nc-root [class*="Toolbar"] { gap: 10px; }
+    #nc-root [class*="ListCard"] { margin: 8px 0 !important; }
+    #nc-root [class*="CollectionMain"] { min-width: 0; }
+    .admin-topbar { min-height: 68px; }
+    @media (min-width: 1100px) {
+      #nc-root { max-width: 1680px; margin: 0 auto; }
+    }
+    @media (max-width: 760px) {
+      .admin-topbar {
+        padding: 10px 12px;
+        gap: 8px;
+        min-height: 62px;
+      }
+      .admin-logo { font-size: 16px; letter-spacing: .12em; }
+      .admin-actions { gap: 7px; }
+      .admin-btn-secondary, .admin-back {
+        min-height: 38px;
+        padding: 8px 10px;
+        font-size: 10px;
+        letter-spacing: .02em;
+      }
+      #nc-root { padding: 12px 10px 28px; }
+      #nc-root [class*="SidebarContainer"],
+      #nc-root [class*="CollectionSidebar"] {
+        max-width: min(84vw, 320px) !important;
+      }
+      #nc-root [class*="CollectionMain"],
+      #nc-root [class*="MainContainer"],
+      #nc-root [class*="EditorContainer"] {
+        width: 100% !important;
+        min-width: 0 !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+      }
+      #nc-root [class*="CollectionTop"],
+      #nc-root [class*="CollectionHeader"],
+      #nc-root [class*="PageHeader"] {
+        padding: 16px !important;
+        margin: 8px 0 14px !important;
+      }
+      #nc-root [class*="Card"],
+      #nc-root [class*="ListCard"],
+      #nc-root [class*="EntryCard"] {
+        max-width: 100% !important;
+        min-width: 0 !important;
+        margin: 8px 0 !important;
+        padding: 12px !important;
+      }
+      #nc-root [class*="Toolbar"] {
+        flex-wrap: wrap !important;
+        max-width: 100%;
+      }
+      #nc-root button, #nc-root a { max-width: 100%; }
+      #nc-root img { max-width: 100%; height: auto; }
+    }
+    @media (max-width: 420px) {
+      .admin-topbar { align-items: center; }
+      .admin-actions { gap: 5px; }
+      .admin-btn-secondary, .admin-back { padding: 7px 8px; font-size: 9px; }
+      #nc-root { padding-left: 8px; padding-right: 8px; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #nc-root *, .admin-topbar * { transition-duration: .01ms !important; }
+    }
+
   </style>
 </head>
 <body>
