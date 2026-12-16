@@ -94,3 +94,17 @@ a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,s
 .timer-status{margin:22px auto 0!important;color:#d0d4da!important;font-size:14px!important}
 .timer-disclaimer{max-width:720px;margin:16px auto 0!important;color:#858c96!important;font-size:11px!important}
 @media(max-width:480px){.countdown{gap:7px}.countdown>div{padding:18px 4px}.countdown strong{font-size:clamp(25px,8vw,38px)}.countdown span{font-size:8px;letter-spacing:1px}}
+
+
+/* Live market dashboard */
+.market-dashboard{background:linear-gradient(150deg,#10141a,#08090b 70%)}
+.market-intro{max-width:760px;color:#aeb5bf}
+.market-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin-top:28px}
+.market-grid article{min-width:0;padding:22px;background:#11151b;border:1px solid #343b46;box-shadow:0 8px 28px #0005}
+.market-grid article span{display:block;color:#aeb5bf;font-size:12px;letter-spacing:1px;text-transform:uppercase}
+.market-grid article strong{display:block;margin-top:12px;color:#f5f6f7;font:700 clamp(17px,2.3vw,25px) Manrope;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.market-wallet,.market-updated,.market-disclaimer{max-width:900px;color:#aeb5bf;font-size:12px;margin-top:18px}
+.market-wallet code{color:#f5f6f7;overflow-wrap:anywhere}
+.market-disclaimer{color:#858c96;font-size:11px}
+@media(max-width:700px){.market-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.market-grid article{padding:15px 12px}.market-grid article span{font-size:10px}}
+@media(max-width:380px){.market-grid{grid-template-columns:1fr}}
