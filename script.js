@@ -84,3 +84,34 @@ fetch('/_data/announcements.json')
     });
   })
   .catch(error => console.warn('Announcements unavailable:', error));
+
+
+// Load approved community gallery images from the CMS-managed JSON file.
+fetch('/_data/gallery.json')
+  .then(response => {
+    if (!response.ok) throw new Error('Gallery could not be loaded');
+    return response.json();
+  })
+  .then(data => {
+    const container = document.getElementById('gallery-list');
+    if (!container) return;
+    const items = Array.isArray(data.items) ? data.items.filter(item => item && item.published && item.image) : [];
+    if (!items.length) {
+      container.innerHTML = '<p class="empty-gallery">No gallery images have been published yet.</p>';
+      return;
+    }
+    container.replaceChildren();
+    items.forEach(item => {
+      const figure = document.createElement('figure');
+      figure.className = 'gallery-item';
+      const img = document.createElement('img');
+      img.src = item.image;
+      img.alt = item.alt || item.caption || 'ZUBEEN community gallery image';
+      img.loading = 'lazy';
+      const caption = document.createElement('figcaption');
+      caption.textContent = item.caption || '';
+      figure.append(img, caption);
+      container.append(figure);
+    });
+  })
+  .catch(error => console.warn('Gallery unavailable:', error));
