@@ -10,7 +10,7 @@ collections:
     files:
       - name: "homepage"
         label: "Homepage content"
-        file: "_data/homepage.yml"
+        file: "_data/homepage.json"
         fields:
           - {label: "Tagline", name: "tagline", widget: "string"}
           - {label: "About text", name: "about", widget: "text"}
