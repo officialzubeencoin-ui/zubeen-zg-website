@@ -167,3 +167,41 @@ fetch('/_data/faq.json')
   }, { threshold: 0.12, rootMargin: '0px 0px -35px 0px' });
   targets.forEach(element => observer.observe(element));
 })();
+
+
+
+// ZUBEEN launch countdown: schedule and control are managed in Admin.
+(() => {
+  const ids = ['days','hours','minutes','seconds'];
+  const nodes = Object.fromEntries(ids.map(id => [id, document.getElementById('timer-' + id)]));
+  const caption = document.querySelector('.timer-caption');
+  const statusText = document.getElementById('timer-status');
+  if (!caption || !statusText || !nodes.days) return;
+  const show = (ms) => {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const values = {days:Math.floor(total/86400),hours:Math.floor(total%86400/3600),minutes:Math.floor(total%3600/60),seconds:total%60};
+    ids.forEach(id => nodes[id].textContent = String(values[id]).padStart(2,'0'));
+  };
+  const soon = (message) => { caption.textContent = 'TIMER WILL START SOON'; statusText.textContent = message; show(0); };
+  fetch('/_data/launch-timer.json')
+    .then(response => { if (!response.ok) throw new Error('Timer settings unavailable'); return response.json(); })
+    .then(settings => {
+      if (settings.status !== 'running') {
+        soon(settings.status === 'stopped' ? 'Countdown stopped by the administrator.' : 'The launch countdown has not started.');
+        return;
+      }
+      if (!/^\\d{4}-\\d{2}-\\d{2}$/.test(settings.launch_date || '') || !/^([01]\\d|2[0-3]):[0-5]\\d$/.test(settings.launch_time || '')) {
+        soon('The administrator must set a valid launch date and time.'); return;
+      }
+      const target = new Date(settings.launch_date + 'T' + settings.launch_time + ':00+05:30').getTime();
+      if (!Number.isFinite(target)) { soon('Launch date and time are not configured correctly.'); return; }
+      caption.textContent = 'TIME UNTIL ZUBEEN (ZG) LAUNCH';
+      const tick = () => {
+        const remaining = target - Date.now();
+        if (remaining <= 0) { show(0); caption.textContent = 'LAUNCH TIME REACHED'; statusText.textContent = 'The scheduled countdown has ended. Check official project updates for launch status.'; return false; }
+        show(remaining); statusText.textContent = 'Scheduled launch: ' + new Intl.DateTimeFormat('en-IN',{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(target) + ' IST'; return true;
+      };
+      if (tick()) { const interval = window.setInterval(() => { if (!tick()) window.clearInterval(interval); },1000); }
+    })
+    .catch(() => soon('Launch countdown settings are not available yet.'));
+})();
