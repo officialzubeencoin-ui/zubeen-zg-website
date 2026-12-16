@@ -1,0 +1,8 @@
+# ZUBEEN Git Ignore
+private_data/
+node_modules/
+dist/
+.env
+.DS_Store
+_backup_original/
+_backup_stage1/
