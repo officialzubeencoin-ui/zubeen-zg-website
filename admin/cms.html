@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="theme-color" content="#050505">
+  <title>ZUBEEN Decap CMS — GitHub Content Editor</title>
+  <link href="/admin/config.yml" type="text/yaml" rel="cms-config-url">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@600;700;800&display=swap">
+  <style>
+    :root {
+      --bg-black: #050505;
+      --bg-obsidian: #0B0B0D;
+      --bg-surface: #121216;
+      --gold-champagne: #D6B46A;
+      --gold-metallic: #C49A45;
+      --silver-soft: #C7CBD1;
+      --platinum-white: #F5F3ED;
+      --border-gold: rgba(214, 180, 106, 0.28);
+      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      min-height: 100%;
+      background:
+        radial-gradient(ellipse 75% 45% at 50% 0%, rgba(214, 180, 106, 0.1), transparent 65%),
+        var(--bg-black);
+      color: var(--platinum-white);
+      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+      color-scheme: dark;
+    }
+
+    .admin-topbar {
+      position: sticky;
+      top: 0;
+      z-index: 1000;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 24px;
+      background: rgba(5, 5, 5, 0.92);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border-bottom: 1px solid var(--border-gold);
+    }
+
+    .admin-brand {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      min-width: 0;
+    }
+
+    .admin-logo {
+      font: 800 18px/1 'Manrope', sans-serif;
+      letter-spacing: 0.16em;
+      color: var(--platinum-white);
+      text-decoration: none;
+      text-shadow: 0 0 18px rgba(214, 180, 106, 0.38);
+      white-space: nowrap;
+    }
+
+    .admin-logo span { color: var(--gold-champagne); }
+
+    .admin-subtitle {
+      font-size: 12px;
+      color: var(--silver-soft);
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .admin-actions {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .admin-btn-secondary,
+    .admin-back {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 40px;
+      padding: 8px 14px;
+      border-radius: 4px;
+      font: 700 12px/1 'Manrope', sans-serif;
+      letter-spacing: 0.05em;
+      text-decoration: none;
+      white-space: nowrap;
+      transition: transform 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), border-color 0.2s var(--ease-out);
+    }
+
+    .admin-btn-secondary {
+      border: 1px solid var(--border-gold);
+      background: rgba(18, 18, 22, 0.9);
+      color: var(--platinum-white);
+    }
+
+    .admin-btn-secondary:hover {
+      border-color: var(--gold-champagne);
+      transform: translate3d(0, -1px, 0);
+    }
+
+    .admin-back {
+      background: linear-gradient(135deg, #F0DCB0 0%, #D6B46A 48%, #C49A45 100%);
+      color: var(--bg-black);
+    }
+
+    .admin-back:hover {
+      transform: translate3d(0, -1px, 0);
+      box-shadow: 0 8px 24px rgba(214, 180, 106, 0.28);
+    }
+
+    #nc-root {
+      min-height: calc(100vh - 65px);
+      background: transparent;
+    }
+
+    #nc-root [class*="AuthenticationPage"] {
+      background:
+        radial-gradient(circle at 50% 35%, rgba(214, 180, 106, 0.12), transparent 60%),
+        var(--bg-black) !important;
+      color: var(--platinum-white) !important;
+    }
+
+    #nc-root [class*="LoginButton"],
+    #nc-root button[class*="Button-default"] {
+      background: linear-gradient(135deg, #F0DCB0 0%, #D6B46A 48%, #C49A45 100%) !important;
+      color: var(--bg-black) !important;
+      border: 1px solid rgba(240, 220, 176, 0.65) !important;
+      font-family: 'Manrope', sans-serif !important;
+      font-weight: 700 !important;
+      border-radius: 4px !important;
+    }
+
+    #nc-root [class*="AppHeader"],
+    #nc-root [class*="SidebarContainer"],
+    #nc-root aside {
+      background-color: var(--bg-obsidian) !important;
+      border-color: var(--border-gold) !important;
+      color: var(--platinum-white) !important;
+    }
+
+    #nc-root [class*="MainContainer"],
+    #nc-root [class*="CollectionMain"],
+    #nc-root [class*="EditorContainer"] {
+      background-color: var(--bg-black) !important;
+      color: var(--platinum-white) !important;
+    }
+
+    #nc-root [class*="Card"],
+    #nc-root [class*="ListCard"],
+    #nc-root [class*="ControlPaneContainer"] {
+      background-color: var(--bg-surface) !important;
+      border: 1px solid var(--border-gold) !important;
+      color: var(--platinum-white) !important;
+    }
+
+    #nc-root input,
+    #nc-root textarea,
+    #nc-root select {
+      background-color: var(--bg-obsidian) !important;
+      color: var(--platinum-white) !important;
+      border-color: rgba(199, 203, 209, 0.25) !important;
+    }
+
+    #nc-root label,
+    #nc-root [class*="FieldLabel"] {
+      color: var(--silver-soft) !important;
+    }
+
+    @media (max-width: 640px) {
+      .admin-topbar { padding: 10px 14px; }
+      .admin-subtitle { display: none; }
+      .admin-btn-secondary, .admin-back { padding: 8px 10px; font-size: 11px; }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <header class="admin-topbar">
+    <div class="admin-brand">
+      <a class="admin-logo" href="/admin/">ZG<span>.</span></a>
+      <span class="admin-subtitle">Decap CMS · GitHub Content Editor</span>
+    </div>
+    <div class="admin-actions">
+      <a class="admin-btn-secondary" href="/admin/">Command Centre</a>
+      <a class="admin-back" href="/">Public Site</a>
+    </div>
+  </header>
+  <div id="nc-root"></div>
+  <script src="https://cdn.jsdelivr.net/npm/decap-cms@^3.0.0/dist/decap-cms.js"></script>
+</body>
+</html>

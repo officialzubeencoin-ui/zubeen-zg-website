@@ -1,0 +1,1790 @@
+(() => {
+  'use strict';
+
+  const MODULES = {
+    dashboard: 'Executive Dashboard',
+    customers: 'Customer Management',
+    inbox: 'Support Inbox',
+    token: 'Token Monitor',
+    launch: 'Launch Control',
+    website: 'Website Management',
+    security: 'Security Centre',
+    settings: 'Settings'
+  };
+
+  const state = {
+    configured: false,
+    user: null,
+    integrations: {},
+    activeModule: 'dashboard',
+    overview: null,
+    submissions: [],
+    customerFilters: { q: '', category: '', status: '' },
+    inboxCategory: 'all',
+    inboxStatus: '',
+    selectedInboxId: null,
+    countdownTick: null,
+    websiteSection: 'homepage',
+    websiteData: null,
+    securityData: null,
+    settingsData: null
+  };
+
+  // Safe DOM construction helper (never parses untrusted HTML)
+  function el(tag, attrs, children) {
+    const node = document.createElement(tag);
+    if (attrs) {
+      for (const [key, val] of Object.entries(attrs)) {
+        if (val == null || val === false) continue;
+        if (key === 'class') node.className = val;
+        else if (key === 'text') node.textContent = String(val);
+        else if (key === 'checked') node.checked = Boolean(val);
+        else if (key === 'value') node.value = String(val);
+        else if (key.startsWith('on') && typeof val === 'function') {
+          node.addEventListener(key.slice(2).toLowerCase(), val);
+        } else {
+          node.setAttribute(key, String(val));
+        }
+      }
+    }
+    if (children != null) {
+      const list = Array.isArray(children) ? children : [children];
+      for (const child of list) {
+        if (child == null || child === false) continue;
+        if (typeof child === 'string' || typeof child === 'number') {
+          node.appendChild(document.createTextNode(String(child)));
+        } else {
+          node.appendChild(child);
+        }
+      }
+    }
+    return node;
+  }
+
+  function svgEl(tag, attrs, children) {
+    const node = document.createElementNS('http://www.w3.org/2000/svg', tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        node.setAttribute(k, String(v));
+      }
+    }
+    if (children) {
+      for (const child of children) node.appendChild(child);
+    }
+    return node;
+  }
+
+  function fmtDate(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(iso);
+    return d.toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      dateStyle: 'medium',
+      timeStyle: 'short'
+    }) + ' IST';
+  }
+
+  function statusLabel(status) {
+    if (status === 'in_progress') return 'In Progress';
+    if (status === 'resolved') return 'Resolved';
+    return 'Pending';
+  }
+
+  function categoryLabel(cat) {
+    if (cat === 'community') return 'Community';
+    if (cat === 'support') return 'Support';
+    return 'Contact';
+  }
+
+  function canEdit() {
+    return state.user && ['super_admin', 'moderator'].includes(state.user.role);
+  }
+
+  function isSuperAdmin() {
+    return state.user && state.user.role === 'super_admin';
+  }
+
+  function toast(message, isError = false) {
+    const region = document.getElementById('toast-region');
+    if (!region) return;
+    const item = el('div', { class: isError ? 'toast toast-error' : 'toast', text: message });
+    region.appendChild(item);
+    setTimeout(() => {
+      item.remove();
+    }, 4200);
+  }
+
+  async function api(url, options = {}) {
+    const res = await fetch(url, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {
+        'X-Zubeen-Admin': '1',
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(options.headers || {})
+      },
+      ...options
+    });
+    const contentType = res.headers.get('content-type') || '';
+    const data = contentType.includes('application/json') ? await res.json() : await res.text();
+    if (!res.ok) {
+      if (res.status === 401 && !url.startsWith('/api/admin/auth/')) {
+        state.user = null;
+        showAuthGate({ configured: true, authenticated: false, totpRequired: false });
+      }
+      const msg = (data && data.error) || `Request failed (${res.status})`;
+      throw new Error(msg);
+    }
+    return data;
+  }
+
+  function confirmAction(title, message) {
+    return new Promise(resolve => {
+      const modal = document.getElementById('confirm-modal');
+      const titleEl = document.getElementById('confirm-title');
+      const msgEl = document.getElementById('confirm-message');
+      const cancelBtn = document.getElementById('confirm-cancel');
+      const acceptBtn = document.getElementById('confirm-accept');
+
+      titleEl.textContent = title;
+      msgEl.textContent = message;
+      modal.hidden = false;
+
+      const cleanup = result => {
+        modal.hidden = true;
+        cancelBtn.removeEventListener('click', onCancel);
+        acceptBtn.removeEventListener('click', onAccept);
+        resolve(result);
+      };
+      const onCancel = () => cleanup(false);
+      const onAccept = () => cleanup(true);
+
+      cancelBtn.addEventListener('click', onCancel);
+      acceptBtn.addEventListener('click', onAccept);
+    });
+  }
+
+  // ==================== IST CLOCK & SIDEBAR ====================
+  function updateIstClock() {
+    const clock = document.getElementById('live-clock');
+    if (!clock) return;
+    clock.textContent = new Date().toLocaleTimeString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false
+    }) + ' IST';
+  }
+
+  function toggleSidebar(open) {
+    const sidebar = document.getElementById('admin-sidebar');
+    const backdrop = document.getElementById('sidebar-backdrop');
+    const toggle = document.getElementById('sidebar-toggle');
+    if (!sidebar || !backdrop) return;
+    sidebar.classList.toggle('open', open);
+    backdrop.hidden = !open;
+    if (toggle) toggle.setAttribute('aria-expanded', String(open));
+  }
+
+  function closeDrawer() {
+    document.getElementById('record-drawer').hidden = true;
+    document.getElementById('drawer-backdrop').hidden = true;
+  }
+
+  function openRecordDrawer(item) {
+    const drawer = document.getElementById('record-drawer');
+    const backdrop = document.getElementById('drawer-backdrop');
+    const body = document.getElementById('drawer-body');
+    document.getElementById('drawer-kicker').textContent = `${categoryLabel(item.category).toUpperCase()} RECORD`;
+    document.getElementById('drawer-title').textContent = item.name || 'Submission';
+    body.replaceChildren();
+
+    const metaCard = el('div', { class: 'collection-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('span', { class: `status-pill status-${item.status}`, text: statusLabel(item.status) }),
+        el('span', { class: 'kpi-sub', text: fmtDate(item.createdAt) })
+      ]),
+      el('div', null, [el('strong', { text: 'Email: ' }), el('span', { text: item.email })]),
+      item.cityOrTown ? el('div', null, [el('strong', { text: 'City / Town: ' }), el('span', { text: item.cityOrTown })]) : null,
+      item.interest ? el('div', null, [el('strong', { text: 'Interest: ' }), el('span', { text: item.interest })]) : null,
+      item.subject ? el('div', null, [el('strong', { text: 'Subject: ' }), el('span', { text: item.subject })]) : null,
+      item.message ? el('div', { class: 'message-bubble', text: item.message }) : null
+    ]);
+    body.appendChild(metaCard);
+
+    if (canEdit()) {
+      body.appendChild(buildRecordActionForm(item, updated => {
+        openRecordDrawer(updated);
+        loadModuleData();
+      }));
+    }
+
+    body.appendChild(buildTimelineSection(item));
+    backdrop.hidden = false;
+    drawer.hidden = false;
+  }
+
+  function buildRecordActionForm(item, onUpdated) {
+    const statusSelect = el('select', null, [
+      el('option', { value: 'pending', text: 'Pending' }),
+      el('option', { value: 'in_progress', text: 'In Progress' }),
+      el('option', { value: 'resolved', text: 'Resolved' })
+    ]);
+    statusSelect.value = item.status || 'pending';
+
+    const noteInput = el('textarea', { placeholder: 'Add private internal team note (never visible to visitors)...' });
+    const replyInput = el('textarea', { placeholder: 'Record an authorized admin response...' });
+
+    const saveBtn = el('button', { type: 'button', class: 'btn-gold', text: 'Save Update' });
+    saveBtn.addEventListener('click', async () => {
+      const payload = {};
+      if (statusSelect.value !== item.status) payload.status = statusSelect.value;
+      if (noteInput.value.trim()) payload.note = noteInput.value.trim();
+      if (replyInput.value.trim()) payload.reply = replyInput.value.trim();
+      if (!Object.keys(payload).length) {
+        toast('Change status or enter a note/reply before saving.', true);
+        return;
+      }
+      saveBtn.disabled = true;
+      try {
+        const res = await api(`/api/admin/submissions/${encodeURIComponent(item.id)}`, {
+          method: 'PATCH',
+          body: JSON.stringify(payload)
+        });
+        toast('Record updated and logged.');
+        onUpdated(res.item);
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        saveBtn.disabled = false;
+      }
+    });
+
+    const mailLink = el('a', {
+      class: 'btn-secondary btn-sm',
+      href: `mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent(`Re: ${item.subject || 'ZUBEEN (ZG) Community'}`)}`,
+      text: 'Open Email Client Draft'
+    });
+
+    return el('div', { class: 'collection-card' }, [
+      el('h3', { class: 'panel-title', text: 'Update Status, Internal Notes & Reply' }),
+      el('div', { class: 'field-group' }, [el('label', { text: 'Ticket Status' }), statusSelect]),
+      el('div', { class: 'field-group' }, [el('label', { text: 'Internal Note' }), noteInput]),
+      el('div', { class: 'field-group' }, [el('label', { text: 'Authorized Admin Reply Log' }), replyInput]),
+      el('div', { class: 'action-row' }, [saveBtn, mailLink])
+    ]);
+  }
+
+  function buildTimelineSection(item) {
+    const notes = item.notes || [];
+    const replies = item.replies || [];
+    const history = item.history || [];
+
+    const container = el('div', { class: 'collection-card' }, [
+      el('h3', { class: 'panel-title', text: 'Thread History & Internal Notes' })
+    ]);
+
+    if (replies.length) {
+      container.appendChild(el('strong', { text: 'Admin Replies' }));
+      container.appendChild(el('ul', { class: 'timeline-list' }, replies.map(r =>
+        el('li', { class: 'timeline-item' }, [
+          el('div', { class: 'timeline-meta', text: `${r.actor} · ${fmtDate(r.at)}` }),
+          el('div', { text: r.text })
+        ])
+      )));
+    }
+
+    if (notes.length) {
+      container.appendChild(el('strong', { text: 'Internal Notes' }));
+      container.appendChild(el('ul', { class: 'timeline-list' }, notes.map(n =>
+        el('li', { class: 'timeline-item' }, [
+          el('div', { class: 'timeline-meta', text: `${n.actor} · ${fmtDate(n.at)}` }),
+          el('div', { text: n.text })
+        ])
+      )));
+    }
+
+    container.appendChild(el('strong', { text: 'Audit Timeline' }));
+    container.appendChild(el('ul', { class: 'timeline-list' }, history.map(h =>
+      el('li', { class: 'timeline-item' }, [
+        el('div', { class: 'timeline-meta', text: `${h.action} · ${h.actor} · ${fmtDate(h.at)}` }),
+        el('div', { text: h.detail })
+      ])
+    )));
+
+    return container;
+  }
+
+  // ==================== AUTH GATE & SHELL MODES ====================
+  function hideBootScreen() {
+    const boot = document.getElementById('boot-screen');
+    if (boot) boot.hidden = true;
+  }
+
+  function showAuthGate(status) {
+    hideBootScreen();
+    state.configured = Boolean(status.configured);
+    document.getElementById('app-shell').hidden = true;
+    const gate = document.getElementById('auth-gate');
+    gate.hidden = false;
+
+    const unconf = document.getElementById('auth-unconfigured');
+    const form = document.getElementById('login-form');
+    const totpGroup = document.getElementById('login-totp-group');
+    const title = document.getElementById('auth-title');
+
+    if (!status.configured) {
+      title.textContent = 'Server Configuration Required';
+      unconf.hidden = false;
+      form.hidden = true;
+    } else {
+      title.textContent = 'Administrator Sign In';
+      unconf.hidden = true;
+      form.hidden = false;
+      totpGroup.hidden = !status.totpRequired;
+    }
+  }
+
+  function showAppShell(status) {
+    hideBootScreen();
+    state.configured = true;
+    state.user = status.user;
+    state.integrations = status.integrations || {};
+    document.getElementById('auth-gate').hidden = true;
+    document.getElementById('app-shell').hidden = false;
+    document.getElementById('config-banner').hidden = true;
+    document.getElementById('sidebar-role').textContent = (status.user.role || 'admin').replace('_', ' ').toUpperCase();
+    document.getElementById('sidebar-email').textContent = status.user.email || '';
+    const logoutBtn = document.getElementById('logout-btn');
+    if (logoutBtn) logoutBtn.textContent = 'Sign Out';
+
+    const hashModule = window.location.hash.replace('#', '').trim();
+    if (MODULES[hashModule]) state.activeModule = hashModule;
+    selectModule(state.activeModule);
+  }
+
+  function showLockedShell(status) {
+    hideBootScreen();
+    state.configured = false;
+    state.user = null;
+    state.integrations = status.integrations || {};
+    document.getElementById('auth-gate').hidden = true;
+    document.getElementById('app-shell').hidden = false;
+    document.getElementById('config-banner').hidden = false;
+    document.getElementById('sidebar-role').textContent = 'CONFIG REQUIRED';
+    document.getElementById('sidebar-email').textContent = 'Protected APIs Locked (503)';
+    document.getElementById('badge-customers').textContent = '—';
+    document.getElementById('badge-open-tickets').textContent = '—';
+    const logoutBtn = document.getElementById('logout-btn');
+    if (logoutBtn) logoutBtn.textContent = 'Auth Setup';
+
+    const hashModule = window.location.hash.replace('#', '').trim();
+    if (MODULES[hashModule]) state.activeModule = hashModule;
+    selectModule(state.activeModule);
+  }
+
+  function selectModule(mod) {
+    if (!MODULES[mod]) mod = 'dashboard';
+    if (state.countdownTick) {
+      clearInterval(state.countdownTick);
+      state.countdownTick = null;
+    }
+    state.activeModule = mod;
+    window.location.hash = `#${mod}`;
+    document.getElementById('module-title').textContent = MODULES[mod];
+
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.classList.toggle('active', btn.dataset.module === mod);
+    });
+    toggleSidebar(false);
+    loadModuleData();
+  }
+
+  async function refreshSidebarBadges() {
+    if (!state.user) return null;
+    try {
+      const ov = await api('/api/admin/overview');
+      state.overview = ov;
+      document.getElementById('badge-customers').textContent = String(ov.counts.total);
+      document.getElementById('badge-open-tickets').textContent = String(ov.counts.openTickets);
+      return ov;
+    } catch {
+      return null;
+    }
+  }
+
+  async function fetchPublicJson(url, fallback) {
+    try {
+      const r = await fetch(url, { cache: 'no-store' });
+      if (!r.ok) return fallback;
+      return await r.json();
+    } catch {
+      return fallback;
+    }
+  }
+
+  function buildLockedNotice(title, detail) {
+    return el('div', { class: 'notice-panel notice-warn' }, [
+      el('div', { class: 'notice-head' }, [
+        el('h2', { text: title }),
+        el('span', { class: 'status-pill status-pending', text: 'Locked · Auth Configuration Required' })
+      ]),
+      el('p', { text: detail }),
+      el('div', { class: 'action-row', style: 'margin-top:12px' }, [
+        el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Open Security Setup Checklist', onClick: () => selectModule('security') }),
+        el('a', { class: 'btn-gold btn-sm', href: '/admin/cms.html', text: 'Open Decap CMS (GitHub)' })
+      ])
+    ]);
+  }
+
+  async function loadModuleData() {
+    const root = document.getElementById('module-root');
+    root.replaceChildren(el('div', { class: 'panel-card', text: 'Loading module data…' }));
+
+    // When server authentication is not configured yet, load ONLY public read-only data
+    // and keep all protected admin APIs locked (zero auth bypass, zero customer data exposed).
+    if (!state.user) {
+      try {
+        if (state.activeModule === 'dashboard') {
+          const [market, timer] = await Promise.all([
+            fetchPublicJson('/api/market-data', { status: 'Unavailable' }),
+            fetchPublicJson('/_data/launch-timer.json', { launch_date: '', launch_time: '20:00', status: 'idle' })
+          ]);
+          renderLockedDashboard(root, market, timer);
+        } else if (state.activeModule === 'customers') {
+          root.replaceChildren(buildLockedNotice(
+            'Customer Management Locked',
+            'Community registrations, contact inquiries, internal notes, and CSV/JSON exports are protected server-side (HTTP 503). Configure ADMIN_EMAIL, ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD), and ADMIN_SESSION_SECRET to unlock authenticated access.'
+          ));
+        } else if (state.activeModule === 'inbox') {
+          root.replaceChildren(buildLockedNotice(
+            'Support Inbox Locked',
+            'Customer support escalations and contact messages are stored securely on the server and remain locked until administrator credentials are configured and signed in.'
+          ));
+        } else if (state.activeModule === 'token') {
+          const market = await fetchPublicJson('/api/market-data', { status: 'Unavailable' });
+          renderTokenMonitor(root, market);
+        } else if (state.activeModule === 'launch') {
+          const timer = await fetchPublicJson('/_data/launch-timer.json', { launch_date: '', launch_time: '20:00', status: 'idle' });
+          renderLaunchControl(root, timer);
+        } else if (state.activeModule === 'website') {
+          const [homepage, announcements, gallery, faq] = await Promise.all([
+            fetchPublicJson('/_data/homepage.json', {}),
+            fetchPublicJson('/_data/announcements.json', { items: [] }),
+            fetchPublicJson('/_data/gallery.json', { items: [] }),
+            fetchPublicJson('/_data/faq.json', { items: [] })
+          ]);
+          state.websiteData = { homepage, announcements, gallery, faq };
+          renderWebsiteManagement(root);
+        } else if (state.activeModule === 'security') {
+          renderLockedSecurityCentre(root);
+        } else if (state.activeModule === 'settings') {
+          renderLockedSettings(root);
+        }
+      } catch (err) {
+        root.replaceChildren(el('div', { class: 'notice-panel notice-warn' }, [
+          el('h2', { text: 'Unable to load public module preview' }),
+          el('p', { text: err.message })
+        ]));
+      }
+      return;
+    }
+
+    try {
+      if (state.activeModule === 'dashboard') {
+        const ov = await api('/api/admin/overview');
+        state.overview = ov;
+        document.getElementById('badge-customers').textContent = String(ov.counts.total);
+        document.getElementById('badge-open-tickets').textContent = String(ov.counts.openTickets);
+        renderDashboard(root, ov);
+      } else if (state.activeModule === 'customers') {
+        const [data] = await Promise.all([api('/api/admin/submissions'), refreshSidebarBadges()]);
+        state.submissions = data.items || [];
+        renderCustomers(root);
+      } else if (state.activeModule === 'inbox') {
+        const [data] = await Promise.all([api('/api/admin/submissions'), refreshSidebarBadges()]);
+        state.submissions = data.items || [];
+        renderInbox(root);
+      } else if (state.activeModule === 'token') {
+        const [ov, market] = await Promise.all([refreshSidebarBadges(), api('/api/market-data').catch(() => null)]);
+        renderTokenMonitor(root, ov?.market || market);
+      } else if (state.activeModule === 'launch') {
+        const ov = await refreshSidebarBadges();
+        renderLaunchControl(root, ov?.timer || {});
+      } else if (state.activeModule === 'website') {
+        const data = await api('/api/admin/website');
+        state.websiteData = data;
+        renderWebsiteManagement(root);
+      } else if (state.activeModule === 'security') {
+        const data = await api('/api/admin/security');
+        state.securityData = data;
+        renderSecurityCentre(root, data);
+      } else if (state.activeModule === 'settings') {
+        const data = await api('/api/admin/settings');
+        state.settingsData = data;
+        renderSettings(root, data);
+      }
+    } catch (err) {
+      root.replaceChildren(el('div', { class: 'notice-panel notice-warn' }, [
+        el('h2', { text: 'Unable to load module' }),
+        el('p', { text: err.message })
+      ]));
+    }
+  }
+
+  function renderLockedDashboard(root, market, timer) {
+    const kpis = el('section', { class: 'kpi-grid' }, [
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Community Registrations' }),
+        el('p', { class: 'kpi-value', text: 'LOCKED' }),
+        el('p', { class: 'kpi-sub', text: 'Sign in required to read records' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Contact Requests' }),
+        el('p', { class: 'kpi-value', text: 'LOCKED' }),
+        el('p', { class: 'kpi-sub', text: 'Protected server-side (503)' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Support Tickets' }),
+        el('p', { class: 'kpi-value', text: 'LOCKED' }),
+        el('p', { class: 'kpi-sub', text: 'Protected server-side (503)' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Launch Timer Status' }),
+        el('p', { class: 'kpi-value', text: (timer?.status || 'idle').toUpperCase() }),
+        el('p', { class: 'kpi-sub', text: timer?.launch_date ? `${timer.launch_date} · ${timer.launch_time} IST` : 'Date not scheduled' })
+      ])
+    ]);
+
+    const m = market || {};
+    const tokenConfigured = Boolean(m.mint && m.wallet && m.wallet !== 'Not configured');
+    const tokenCard = el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: 'Verified Token Monitor Summary (Public Read-Only)' }),
+          el('p', { class: 'panel-desc', text: 'Live status from /api/market-data without inventing figures.' })
+        ]),
+        el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Open Monitor', onClick: () => selectModule('token') })
+      ]),
+      el('div', { class: 'collection-card' }, [
+        el('div', { class: 'panel-head' }, [
+          el('strong', { text: 'Monitor Readiness' }),
+          el('span', {
+            class: `status-pill ${tokenConfigured ? 'status-ok' : 'status-pending'}`,
+            text: tokenConfigured ? 'Public Addresses Set' : 'Configuration Required'
+          })
+        ]),
+        el('div', null, [el('strong', { text: 'Feed Status: ' }), el('span', { text: m.status || 'Configuration required' })]),
+        el('div', null, [el('strong', { text: 'Price (USD): ' }), el('span', { class: 'mono-value', text: m.price || 'Awaiting valid mint' })]),
+        el('div', null, [el('strong', { text: 'Mint: ' }), el('span', { class: 'mono-value', text: m.mint || 'Not configured' })])
+      ])
+    ]);
+
+    const setupCard = buildLockedNotice(
+      'Private Telemetry & Audit Activity Locked',
+      'Submission analytics, customer records, and audit logs stay hidden while security environment variables are missing. Open Security Centre to review the required variables, or open Decap CMS to edit public GitHub site content.'
+    );
+
+    root.replaceChildren(kpis, el('div', { class: 'grid-2' }, [tokenCard, setupCard]));
+  }
+
+  function renderLockedSecurityCentre(root) {
+    const statusGrid = el('section', { class: 'kpi-grid' }, [
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Admin Auth Status' }),
+        el('p', { class: 'kpi-value', text: 'NOT SET' }),
+        el('p', { class: 'kpi-sub', text: 'Set ADMIN_EMAIL, PASSWORD_HASH & SESSION_SECRET' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Two-Factor Auth (TOTP)' }),
+        el('p', { class: 'kpi-value', text: state.integrations.twoFactorTotp ? 'ACTIVE' : 'OPTIONAL' }),
+        el('p', { class: 'kpi-sub', text: 'Set ADMIN_TOTP_SECRET to enforce 6-digit codes' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Protected Admin APIs' }),
+        el('p', { class: 'kpi-value', text: 'LOCKED' }),
+        el('p', { class: 'kpi-sub', text: 'Returning HTTP 503 with zero data exposure' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'GitHub OAuth (CMS)' }),
+        el('p', { class: 'kpi-value', text: state.integrations.githubOAuth ? 'READY' : 'ENV NEEDED' }),
+        el('p', { class: 'kpi-sub', text: 'Decap CMS available at /admin/cms.html' })
+      ])
+    ]);
+
+    const envCard = el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('h2', { class: 'panel-title', text: 'Required Host Environment Variables' }),
+        el('span', { class: 'status-pill status-pending', text: 'Configuration Required' })
+      ]),
+      el('p', { class: 'panel-desc', text: 'Add these variables in your server environment and restart the app to unlock Administrator Sign In:' }),
+      el('ul', { class: 'env-list' }, [
+        el('li', null, [el('code', { text: 'ADMIN_EMAIL' }), ' — Authorized administrator email address']),
+        el('li', null, [el('code', { text: 'ADMIN_PASSWORD_HASH' }), ' (or ', el('code', { text: 'ADMIN_PASSWORD' }), ') — Salted scrypt hash (scrypt$salt$hex)']),
+        el('li', null, [el('code', { text: 'ADMIN_SESSION_SECRET' }), ' — Random HMAC signing key (16+ characters)']),
+        el('li', null, [el('code', { text: 'ADMIN_TOTP_SECRET' }), ' — Optional Base32 authenticator secret for 2FA'])
+      ])
+    ]);
+
+    const rbacCard = buildRbacMatrixCard();
+    const lockedLogs = buildLockedNotice(
+      'Audit Logs, Login History & Backup Locked',
+      'Audit trails, login IP records, and database backup downloads require active authentication.'
+    );
+    root.replaceChildren(statusGrid, envCard, rbacCard, lockedLogs);
+  }
+
+  function renderLockedSettings(root) {
+    const connectionItems = [
+      ['Persistent Disk Store (private_data/)', Boolean(state.integrations.persistentDiskStore), 'Active'],
+      ['External Hosted DB (Firebase/Cloud SQL)', false, 'Not configured (declined)'],
+      ['Server Admin Authentication', Boolean(state.integrations.adminAuth), 'Configuration Required'],
+      ['Two-Factor Authentication (TOTP)', Boolean(state.integrations.twoFactorTotp), 'Optional'],
+      ['GitHub OAuth (Decap CMS)', Boolean(state.integrations.githubOAuth), 'Needs GITHUB_CLIENT_ID/SECRET']
+    ];
+
+    const connCard = el('div', { class: 'panel-card' }, [
+      el('h2', { class: 'panel-title', text: 'Public Integration Readiness' }),
+      el('p', { class: 'panel-desc', text: 'Profile preferences and full RPC/SMTP diagnostics unlock after server authentication is configured.' }),
+      el('div', { class: 'table-wrap', style: 'margin-top:14px' }, [
+        el('table', { class: 'data-table' }, [
+          el('thead', null, [el('tr', null, [el('th', { text: 'Integration' }), el('th', { text: 'Status' })])]),
+          el('tbody', null, connectionItems.map(([label, ok, alt]) => el('tr', null, [
+            el('td', { text: label }),
+            el('td', null, [
+              el('span', {
+                class: `status-pill ${ok ? 'status-ok' : 'status-pending'}`,
+                text: ok ? 'Connected / Active' : alt
+              })
+            ])
+          ])))
+        ])
+      ])
+    ]);
+
+    root.replaceChildren(connCard);
+  }
+
+  // ==================== 1. EXECUTIVE DASHBOARD ====================
+  function renderDashboard(root, ov) {
+    const c = ov.counts;
+    const totalSafe = Math.max(c.total, 1);
+
+    const kpis = el('section', { class: 'kpi-grid' }, [
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Community Registrations' }),
+        el('p', { class: 'kpi-value', text: String(c.registrations) }),
+        el('p', { class: 'kpi-sub', text: 'Verified form records' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Contact Requests' }),
+        el('p', { class: 'kpi-value', text: String(c.contacts) }),
+        el('p', { class: 'kpi-sub', text: 'General & partnership inquiries' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Open / Resolved Tickets' }),
+        el('p', { class: 'kpi-value', text: `${c.openTickets} / ${c.resolved}` }),
+        el('p', { class: 'kpi-sub', text: `${c.supportTotal} support escalations` })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Launch Timer Status' }),
+        el('p', { class: 'kpi-value', text: (ov.timer?.status || 'idle').toUpperCase() }),
+        el('p', { class: 'kpi-sub', text: ov.timer?.launch_date ? `${ov.timer.launch_date} · ${ov.timer.launch_time} IST` : 'Date not scheduled' })
+      ])
+    ]);
+
+    // SVG Category Chart
+    const svgBars = [
+      { label: 'Community', value: c.registrations, x: 35, fill: '#D6B46A' },
+      { label: 'Contact', value: c.contacts, x: 145, fill: '#C7CBD1' },
+      { label: 'Support', value: c.supportTotal, x: 255, fill: '#C49A45' }
+    ];
+    const maxVal = Math.max(1, c.registrations, c.contacts, c.supportTotal);
+    const svg = svgEl('svg', { class: 'svg-chart', viewBox: '0 0 360 155', role: 'img', 'aria-label': 'Submissions by category chart' }, [
+      svgEl('line', { x1: '20', y1: '122', x2: '340', y2: '122', stroke: 'rgba(199,203,209,0.2)', 'stroke-width': '1' }),
+      ...svgBars.flatMap(bar => {
+        const h = Math.round((bar.value / maxVal) * 84);
+        const y = 122 - h;
+        return [
+          svgEl('rect', { x: bar.x, y, width: '68', height: Math.max(h, 4), rx: '4', fill: bar.fill }),
+          svgEl('text', { x: bar.x + 34, y: Math.max(y - 6, 14), 'text-anchor': 'middle', fill: '#F5F3ED', 'font-size': '12', 'font-family': 'JetBrains Mono' }, [document.createTextNode(String(bar.value))]),
+          svgEl('text', { x: bar.x + 34, y: '142', 'text-anchor': 'middle', fill: '#C7CBD1', 'font-size': '11', 'font-family': 'DM Sans' }, [document.createTextNode(bar.label)])
+        ];
+      })
+    ]);
+
+    // SVG Ticket Status Donut Ring
+    const donutRadius = 46;
+    const donutCirc = 2 * Math.PI * donutRadius;
+    const segments = [
+      { label: 'Pending', value: c.pending, color: '#E2A94B' },
+      { label: 'In Progress', value: c.inProgress, color: '#D6B46A' },
+      { label: 'Resolved', value: c.resolved, color: '#53B987' }
+    ];
+    let arcOffset = 0;
+    const donutCircles = [
+      svgEl('circle', { cx: '66', cy: '66', r: donutRadius, fill: 'none', stroke: 'rgba(199,203,209,0.12)', 'stroke-width': '14' })
+    ];
+    if (c.total > 0) {
+      for (const seg of segments) {
+        if (!seg.value) continue;
+        const frac = seg.value / c.total;
+        const dash = frac * donutCirc;
+        donutCircles.push(svgEl('circle', {
+          cx: '66',
+          cy: '66',
+          r: donutRadius,
+          fill: 'none',
+          stroke: seg.color,
+          'stroke-width': '14',
+          'stroke-dasharray': `${dash} ${donutCirc - dash}`,
+          'stroke-dashoffset': String(-arcOffset),
+          transform: 'rotate(-90 66 66)'
+        }));
+        arcOffset += dash;
+      }
+    }
+    donutCircles.push(
+      svgEl('text', { x: '66', y: '63', 'text-anchor': 'middle', fill: '#F5F3ED', 'font-size': '18', 'font-weight': '800', 'font-family': 'Manrope' }, [document.createTextNode(String(c.total))]),
+      svgEl('text', { x: '66', y: '80', 'text-anchor': 'middle', fill: '#8E939D', 'font-size': '9', 'font-family': 'JetBrains Mono' }, [document.createTextNode('TOTAL')])
+    );
+    const donutSvg = svgEl('svg', { class: 'donut-svg', viewBox: '0 0 132 132', role: 'img', 'aria-label': 'Ticket status donut chart' }, donutCircles);
+
+    const breakdownCard = el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: 'Record & Ticket Distribution' }),
+          el('p', { class: 'panel-desc', text: 'Live breakdown of persisted submissions and queue resolution.' })
+        ])
+      ]),
+      el('div', { class: 'chart-bars' }, [
+        buildBarRow('Pending Review', c.pending, totalSafe, 'chart-fill'),
+        buildBarRow('In Progress', c.inProgress, totalSafe, 'chart-fill chart-fill-silver'),
+        buildBarRow('Resolved', c.resolved, totalSafe, 'chart-fill chart-fill-success')
+      ]),
+      el('div', { class: 'viz-grid', style: 'margin-top:14px' }, [
+        el('div', { class: 'svg-chart-wrap' }, [svg]),
+        el('div', { class: 'donut-wrap' }, [
+          donutSvg,
+          el('div', { class: 'donut-legend' }, segments.map(s => el('div', { class: 'legend-item' }, [
+            el('span', { class: 'legend-dot', style: `background:${s.color}` }),
+            el('span', { text: `${s.label}: ${s.value}` })
+          ])))
+        ])
+      ])
+    ]);
+
+    const m = ov.market || {};
+    const tokenConfigured = Boolean(m.mint && m.wallet && m.wallet !== 'Not configured');
+    const tokenCard = el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: 'Verified Token Monitor Summary' }),
+          el('p', { class: 'panel-desc', text: 'Read-only Solana RPC and DexScreener status.' })
+        ]),
+        el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Open Monitor', onClick: () => selectModule('token') })
+      ]),
+      el('div', { class: 'collection-card' }, [
+        el('div', { class: 'panel-head' }, [
+          el('strong', { text: 'Monitor Readiness' }),
+          el('span', {
+            class: `status-pill ${tokenConfigured ? 'status-ok' : 'status-pending'}`,
+            text: tokenConfigured ? 'Public Addresses Set' : 'Configuration Required'
+          })
+        ]),
+        el('div', null, [el('strong', { text: 'Feed Status: ' }), el('span', { text: m.status || 'Configuration required' })]),
+        el('div', null, [el('strong', { text: 'Price (USD): ' }), el('span', { class: 'mono-value', text: m.price || 'Awaiting valid mint' })]),
+        el('div', null, [el('strong', { text: 'Verified Supply: ' }), el('span', { class: 'mono-value', text: m.supply || 'Not available' })]),
+        el('div', null, [el('strong', { text: 'Admin Wallet Holdings: ' }), el('span', { class: 'mono-value', text: m.holdings || 'Not available' })]),
+        el('div', null, [el('strong', { text: 'Mint: ' }), el('span', { class: 'mono-value', text: m.mint || 'Not configured' })])
+      ]),
+      el('div', { class: 'action-row' }, [
+        el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Manage Customer Records', onClick: () => selectModule('customers') }),
+        el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Launch Control (IST)', onClick: () => selectModule('launch') })
+      ])
+    ]);
+
+    const logs = ov.recentActivity || [];
+    const activityCard = el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: 'Recent Admin Activity' }),
+          el('p', { class: 'panel-desc', text: 'Immutable audit trail of authenticated actions.' })
+        ]),
+        el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'View Security Logs', onClick: () => selectModule('security') })
+      ]),
+      logs.length
+        ? el('div', { class: 'table-wrap' }, [
+            el('table', { class: 'data-table' }, [
+              el('thead', null, [el('tr', null, [
+                el('th', { text: 'Time (IST)' }),
+                el('th', { text: 'Actor' }),
+                el('th', { text: 'Action' }),
+                el('th', { text: 'Detail' })
+              ])]),
+              el('tbody', null, logs.map(log => el('tr', null, [
+                el('td', { text: fmtDate(log.at) }),
+                el('td', { text: `${log.actor} (${log.role})` }),
+                el('td', { class: 'mono-value', text: log.action }),
+                el('td', { text: log.detail || log.target })
+              ])))
+            ])
+          ])
+        : el('p', { class: 'kpi-sub', text: 'No administrative actions logged yet.' })
+    ]);
+
+    root.replaceChildren(kpis, el('div', { class: 'grid-2' }, [breakdownCard, tokenCard]), activityCard);
+  }
+
+  function buildBarRow(label, value, total, fillClass) {
+    const pct = Math.min(100, Math.round((value / Math.max(total, 1)) * 100));
+    const fill = el('div', { class: fillClass });
+    fill.style.width = `${pct}%`;
+    return el('div', { class: 'chart-row' }, [
+      el('div', { class: 'chart-row-head' }, [
+        el('span', { text: label }),
+        el('strong', { text: `${value} (${pct}%)` })
+      ]),
+      el('div', { class: 'chart-track' }, [fill])
+    ]);
+  }
+
+  // ==================== 2. CUSTOMER MANAGEMENT ====================
+  function renderCustomers(root) {
+    const f = state.customerFilters;
+    const filtered = state.submissions.filter(item => {
+      if (f.category && item.category !== f.category) return false;
+      if (f.status && item.status !== f.status) return false;
+      if (f.q) {
+        const q = f.q.toLowerCase();
+        const hit = [item.name, item.email, item.cityOrTown, item.interest, item.subject, item.message]
+          .some(v => String(v || '').toLowerCase().includes(q));
+        if (!hit) return false;
+      }
+      return true;
+    });
+
+    const searchInput = el('input', { type: 'search', placeholder: 'Search name, email, city, subject, message…', value: f.q });
+    const catSelect = el('select', null, [
+      el('option', { value: '', text: 'All Categories' }),
+      el('option', { value: 'community', text: 'Community Registration' }),
+      el('option', { value: 'contact', text: 'Contact Requests' }),
+      el('option', { value: 'support', text: 'Support Tickets' })
+    ]);
+    catSelect.value = f.category;
+
+    const statusSelect = el('select', null, [
+      el('option', { value: '', text: 'All Statuses' }),
+      el('option', { value: 'pending', text: 'Pending' }),
+      el('option', { value: 'in_progress', text: 'In Progress' }),
+      el('option', { value: 'resolved', text: 'Resolved' })
+    ]);
+    statusSelect.value = f.status;
+
+    searchInput.addEventListener('input', () => {
+      state.customerFilters.q = searchInput.value;
+      renderCustomers(root);
+    });
+    catSelect.addEventListener('change', () => {
+      state.customerFilters.category = catSelect.value;
+      renderCustomers(root);
+    });
+    statusSelect.addEventListener('change', () => {
+      state.customerFilters.status = statusSelect.value;
+      renderCustomers(root);
+    });
+
+    const exportRow = canEdit() ? el('div', { class: 'action-row' }, [
+      el('a', {
+        class: 'btn-secondary btn-sm',
+        href: `/api/admin/export?format=csv&category=${encodeURIComponent(f.category)}`,
+        text: 'Export CSV'
+      }),
+      el('a', {
+        class: 'btn-secondary btn-sm',
+        href: `/api/admin/export?format=json&category=${encodeURIComponent(f.category)}`,
+        text: 'Export JSON'
+      })
+    ]) : null;
+
+    const table = filtered.length
+      ? el('div', { class: 'table-wrap' }, [
+          el('table', { class: 'data-table' }, [
+            el('thead', null, [el('tr', null, [
+              el('th', { text: 'Category' }),
+              el('th', { text: 'Visitor' }),
+              el('th', { text: 'Details' }),
+              el('th', { text: 'Status' }),
+              el('th', { text: 'Submitted (IST)' }),
+              el('th', { text: 'Action' })
+            ])]),
+            el('tbody', null, filtered.map(item => el('tr', null, [
+              el('td', { text: categoryLabel(item.category) }),
+              el('td', null, [
+                el('strong', { text: item.name }),
+                el('div', { class: 'kpi-sub', text: item.email })
+              ]),
+              el('td', { text: item.subject || item.interest || item.cityOrTown || (item.message || '').slice(0, 65) }),
+              el('td', null, [el('span', { class: `status-pill status-${item.status}`, text: statusLabel(item.status) })]),
+              el('td', { text: fmtDate(item.createdAt) }),
+              el('td', null, [
+                el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Manage', onClick: () => openRecordDrawer(item) })
+              ])
+            ])))
+          ])
+        ])
+      : el('p', { class: 'kpi-sub', text: 'No matching customer or support records found.' });
+
+    root.replaceChildren(el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: `All Records (${filtered.length})` }),
+          el('p', { class: 'panel-desc', text: 'Search community sign-ups, contact messages, and support escalations.' })
+        ]),
+        exportRow
+      ]),
+      el('div', { class: 'toolbar' }, [searchInput, catSelect, statusSelect]),
+      table
+    ]));
+  }
+
+  // ==================== 3. SUPPORT INBOX ====================
+  function renderInbox(root) {
+    const tabs = [
+      { id: 'all', label: 'All Messages' },
+      { id: 'community', label: 'Community' },
+      { id: 'contact', label: 'Contact' },
+      { id: 'support', label: 'Support' }
+    ];
+
+    const filtered = state.submissions.filter(s => {
+      if (state.inboxCategory !== 'all' && s.category !== state.inboxCategory) return false;
+      if (state.inboxStatus && s.status !== state.inboxStatus) return false;
+      return true;
+    });
+    let active = filtered.find(s => s.id === state.selectedInboxId) || filtered[0] || null;
+    if (active) state.selectedInboxId = active.id;
+
+    const statusFilter = el('select', { 'aria-label': 'Filter inbox by ticket status' }, [
+      el('option', { value: '', text: 'All Statuses' }),
+      el('option', { value: 'pending', text: 'Pending' }),
+      el('option', { value: 'in_progress', text: 'In Progress' }),
+      el('option', { value: 'resolved', text: 'Resolved' })
+    ]);
+    statusFilter.value = state.inboxStatus;
+    statusFilter.addEventListener('change', () => {
+      state.inboxStatus = statusFilter.value;
+      state.selectedInboxId = null;
+      renderInbox(root);
+    });
+
+    const tabRow = el('div', { class: 'tab-row' }, [
+      ...tabs.map(t => {
+        const btn = el('button', {
+          type: 'button',
+          class: state.inboxCategory === t.id ? 'tab-btn active' : 'tab-btn',
+          text: `${t.label} (${t.id === 'all' ? state.submissions.length : state.submissions.filter(s => s.category === t.id).length})`
+        });
+        btn.addEventListener('click', () => {
+          state.inboxCategory = t.id;
+          state.selectedInboxId = null;
+          renderInbox(root);
+        });
+        return btn;
+      }),
+      statusFilter
+    ]);
+
+    const listPane = el('div', { class: 'inbox-list' }, filtered.length
+      ? filtered.map(item => {
+          const card = el('button', {
+            type: 'button',
+            class: active && active.id === item.id ? 'inbox-item selected' : 'inbox-item'
+          }, [
+            el('div', { class: 'inbox-item-top' }, [
+              el('span', { class: 'inbox-item-title', text: item.name }),
+              el('span', { class: `status-pill status-${item.status}`, text: statusLabel(item.status) })
+            ]),
+            el('div', { class: 'inbox-item-meta', text: `${categoryLabel(item.category)} · ${item.subject || item.interest || item.email}` }),
+            el('div', { class: 'inbox-item-meta', text: fmtDate(item.createdAt) })
+          ]);
+          card.addEventListener('click', () => {
+            state.selectedInboxId = item.id;
+            renderInbox(root);
+          });
+          return card;
+        })
+      : el('p', { class: 'kpi-sub', text: 'No messages match this category and status filter.' })
+    );
+
+    const detailPane = el('div', { class: 'thread-box' });
+    if (!active) {
+      detailPane.appendChild(el('div', { class: 'collection-card', text: 'Select a message from the left list to read details, log replies, or update ticket status.' }));
+    } else {
+      detailPane.appendChild(el('div', { class: 'collection-card' }, [
+        el('div', { class: 'panel-head' }, [
+          el('div', null, [
+            el('h3', { class: 'panel-title', text: `${active.name} (${active.email})` }),
+            el('p', { class: 'panel-desc', text: `${categoryLabel(active.category)} · Received ${fmtDate(active.createdAt)}` })
+          ]),
+          el('span', { class: `status-pill status-${active.status}`, text: statusLabel(active.status) })
+        ]),
+        active.cityOrTown ? el('div', null, [el('strong', { text: 'City/Town: ' }), active.cityOrTown]) : null,
+        active.interest ? el('div', null, [el('strong', { text: 'Interest: ' }), active.interest]) : null,
+        active.subject ? el('div', null, [el('strong', { text: 'Subject: ' }), active.subject]) : null,
+        el('div', { class: 'message-bubble', text: active.message || '(No message body provided)' })
+      ]));
+      if (canEdit()) {
+        detailPane.appendChild(buildRecordActionForm(active, updated => {
+          state.selectedInboxId = updated.id;
+          loadModuleData();
+        }));
+      }
+      detailPane.appendChild(buildTimelineSection(active));
+    }
+
+    root.replaceChildren(el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: 'Categorized Support & Communications Inbox' }),
+          el('p', { class: 'panel-desc', text: 'Replies are persisted permanently in ticket history. Automated outbound SMTP requires SMTP_HOST; otherwise use the Email Client Draft helper.' })
+        ]),
+        tabRow
+      ]),
+      el('div', { class: 'inbox-split' }, [listPane, detailPane])
+    ]));
+  }
+
+  // ==================== 4. TOKEN MONITOR ====================
+  function renderTokenMonitor(root, marketData) {
+    const m = marketData || {};
+    const statsGrid = el('section', { class: 'kpi-grid' }, [
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Market Price (USD)' }),
+        el('p', { class: 'kpi-value', text: m.price || '—' }),
+        el('p', { class: 'kpi-sub', text: m.status || 'Awaiting valid mint' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Total Supply' }),
+        el('p', { class: 'kpi-value', text: m.supply || '—' }),
+        el('p', { class: 'kpi-sub', text: 'Verified via Solana RPC' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Admin Wallet Holdings' }),
+        el('p', { class: 'kpi-value', text: m.holdings || '—' }),
+        el('p', { class: 'kpi-sub', text: 'Read-only SPL account balance' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: '24h Sells / Cap' }),
+        el('p', { class: 'kpi-value', text: m.sells || '—' }),
+        el('p', { class: 'kpi-sub', text: m.cap ? `Cap: ${m.cap}` : 'DexScreener 24h feed' })
+      ])
+    ]);
+
+    const formCard = el('div', { class: 'panel-card' });
+    const enabledCheck = el('input', { type: 'checkbox', checked: m.enabled !== false });
+    const mintInput = el('input', { type: 'text', value: m.mint || '', placeholder: 'Public Solana SPL Mint Address (Base58)' });
+    const walletInput = el('input', { type: 'text', value: (m.wallet && m.wallet !== 'Not configured') ? m.wallet : '', placeholder: 'Public Admin Phantom Wallet Address (Base58)' });
+
+    const saveBtn = el('button', { type: 'button', class: 'btn-gold', text: 'Save Public Token Configuration', disabled: !isSuperAdmin() });
+    saveBtn.addEventListener('click', async () => {
+      const ok = await confirmAction(
+        'Update Public Solana Monitor',
+        'Verify that only public Base58 token mint and public wallet addresses are entered. Never enter private keys or seed phrases.'
+      );
+      if (!ok) return;
+      saveBtn.disabled = true;
+      try {
+        const res = await api('/api/admin/market-config', {
+          method: 'POST',
+          body: JSON.stringify({
+            enabled: enabledCheck.checked,
+            mint_address: mintInput.value.trim(),
+            admin_wallet_address: walletInput.value.trim()
+          })
+        });
+        toast('Solana monitor configuration updated.');
+        renderTokenMonitor(root, res.market);
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        saveBtn.disabled = !isSuperAdmin();
+      }
+    });
+
+    formCard.append(
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: 'Read-Only Solana Configuration' }),
+          el('p', { class: 'panel-desc', text: m.updated || 'Public token mint and wallet addresses only. Private keys and recovery phrases are strictly prohibited.' })
+        ]),
+        el('span', { class: m.status === 'Live market feed connected' ? 'status-pill status-ok' : 'status-pill status-pending', text: m.status || 'Standby' })
+      ]),
+      el('div', { class: 'form-grid' }, [
+        el('div', { class: 'field-group form-grid-full' }, [
+          el('label', { class: 'checkbox-row' }, [enabledCheck, el('span', { text: 'Enable public market dashboard on homepage' })])
+        ]),
+        el('div', { class: 'field-group' }, [
+          el('label', { text: 'Public Solana Token Mint Address' }),
+          mintInput
+        ]),
+        el('div', { class: 'field-group' }, [
+          el('label', { text: 'Public Admin Wallet Address (Read-Only)' }),
+          walletInput
+        ])
+      ]),
+      el('div', { class: 'action-row', style: 'margin-top:16px' }, [
+        saveBtn,
+        !isSuperAdmin() ? el('span', { class: 'kpi-sub', text: 'Super Admin role required to modify Solana addresses.' }) : null
+      ])
+    );
+
+    root.replaceChildren(statsGrid, formCard);
+  }
+
+  // ==================== 5. LAUNCH CONTROL ====================
+  function renderLaunchControl(root, timer) {
+    if (state.countdownTick) {
+      clearInterval(state.countdownTick);
+      state.countdownTick = null;
+    }
+
+    const dateInput = el('input', { type: 'date', value: timer.launch_date || '' });
+    const timeInput = el('input', { type: 'time', value: timer.launch_time || '20:00' });
+
+    const dVal = el('span', { class: 'countdown-num', text: '--' });
+    const hVal = el('span', { class: 'countdown-num', text: '--' });
+    const mVal = el('span', { class: 'countdown-num', text: '--' });
+    const sVal = el('span', { class: 'countdown-num', text: '--' });
+
+    const updatePreview = () => {
+      if (timer.status !== 'running' || !/^\d{4}-\d{2}-\d{2}$/.test(timer.launch_date || '')) {
+        dVal.textContent = '00';
+        hVal.textContent = '00';
+        mVal.textContent = '00';
+        sVal.textContent = '00';
+        return;
+      }
+      const timeMatch = String(timer.launch_time || '20:00').trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+      const timeClean = timeMatch ? `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}` : '20:00';
+      const targetMs = Date.parse(`${timer.launch_date}T${timeClean}:00+05:30`);
+      const diff = Math.max(0, Math.floor((targetMs - Date.now()) / 1000));
+      dVal.textContent = String(Math.floor(diff / 86400)).padStart(2, '0');
+      hVal.textContent = String(Math.floor((diff % 86400) / 3600)).padStart(2, '0');
+      mVal.textContent = String(Math.floor((diff % 3600) / 60)).padStart(2, '0');
+      sVal.textContent = String(diff % 60).padStart(2, '0');
+    };
+    updatePreview();
+    if (timer.status === 'running') {
+      state.countdownTick = setInterval(updatePreview, 1000);
+    }
+
+    const runAction = async (nextStatus, isReset = false) => {
+      const actionVerb = isReset ? 'reset' : nextStatus === 'running' ? 'start' : 'stop';
+      const ok = await confirmAction(
+        `Confirm Countdown ${actionVerb.toUpperCase()}`,
+        isReset
+          ? 'Resetting clears the scheduled launch date and returns the homepage countdown to idle.'
+          : nextStatus === 'running'
+            ? `Start live homepage countdown targeting ${dateInput.value} at ${timeInput.value} IST?`
+            : 'Stop and pause the public launch countdown?'
+      );
+      if (!ok) return;
+
+      try {
+        const res = await api('/api/admin/launch-timer', {
+          method: 'POST',
+          body: JSON.stringify({
+            status: nextStatus,
+            launch_date: isReset ? '' : dateInput.value,
+            launch_time: timeInput.value || '20:00',
+            reset: isReset
+          })
+        });
+        toast(`Launch timer updated (${res.timer.status}).`);
+        renderLaunchControl(root, res.timer);
+      } catch (err) {
+        toast(err.message, true);
+      }
+    };
+
+    const startBtn = el('button', { type: 'button', class: 'btn-gold', text: 'Start Countdown', disabled: !canEdit() });
+    const stopBtn = el('button', { type: 'button', class: 'btn-secondary', text: 'Stop Countdown', disabled: !canEdit() });
+    const resetBtn = el('button', { type: 'button', class: 'btn-outline-danger', text: 'Reset Timer', disabled: !canEdit() });
+
+    startBtn.addEventListener('click', () => runAction('running', false));
+    stopBtn.addEventListener('click', () => runAction('stopped', false));
+    resetBtn.addEventListener('click', () => runAction('idle', true));
+
+    const statusBadgeClass = timer.status === 'running' ? 'status-ok' : timer.status === 'stopped' ? 'status-failed' : 'status-pending';
+
+    root.replaceChildren(el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: 'Coin Launch Countdown Control (IST)' }),
+          el('p', { class: 'panel-desc', text: 'Updates _data/launch-timer.json directly and synchronizes with the public homepage countdown.' })
+        ]),
+        el('span', { class: `status-pill ${statusBadgeClass}`, text: `Status: ${(timer.status || 'idle').toUpperCase()}` })
+      ]),
+      el('div', { class: 'countdown-preview', 'aria-label': 'Live IST countdown preview' }, [
+        el('div', { class: 'countdown-unit' }, [dVal, el('span', { class: 'countdown-lbl', text: 'Days' })]),
+        el('div', { class: 'countdown-unit' }, [hVal, el('span', { class: 'countdown-lbl', text: 'Hours' })]),
+        el('div', { class: 'countdown-unit' }, [mVal, el('span', { class: 'countdown-lbl', text: 'Minutes' })]),
+        el('div', { class: 'countdown-unit' }, [sVal, el('span', { class: 'countdown-lbl', text: 'Seconds' })])
+      ]),
+      el('div', { class: 'form-grid', style: 'margin-top:16px' }, [
+        el('div', { class: 'field-group' }, [el('label', { text: 'Launch Date (IST · YYYY-MM-DD)' }), dateInput]),
+        el('div', { class: 'field-group' }, [el('label', { text: 'Launch Time (IST · 24-hour HH:MM)' }), timeInput])
+      ]),
+      el('div', { class: 'action-row', style: 'margin-top:16px' }, [startBtn, stopBtn, resetBtn])
+    ]));
+  }
+
+  // ==================== 6. WEBSITE MANAGEMENT ====================
+  function renderWebsiteManagement(root) {
+    const data = state.websiteData || { homepage: {}, announcements: { items: [] }, gallery: { items: [] }, faq: { items: [] } };
+    const sections = [
+      { id: 'homepage', label: 'Homepage & Social Links' },
+      { id: 'announcements', label: 'Announcements' },
+      { id: 'gallery', label: 'Community Gallery' },
+      { id: 'faq', label: 'FAQ' }
+    ];
+
+    const decapCard = el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: 'Decap CMS & GitHub Repository Sync' }),
+          el('p', { class: 'panel-desc', text: 'Commit directly to officialzubeencoin-ui/zubeen-zg-website via Decap CMS or edit live JSON files below.' })
+        ]),
+        el('div', { class: 'action-row' }, [
+          el('span', {
+            class: state.integrations.githubOAuth ? 'status-pill status-ok' : 'status-pill status-pending',
+            text: state.integrations.githubOAuth ? 'GitHub OAuth Ready' : 'GitHub OAuth Env Needed'
+          }),
+          el('a', { class: 'btn-gold btn-sm', href: '/admin/cms.html', text: 'Open Decap CMS Editor' })
+        ])
+      ])
+    ]);
+
+    const tabs = el('div', { class: 'tab-row' }, sections.map(s => {
+      const btn = el('button', {
+        type: 'button',
+        class: state.websiteSection === s.id ? 'tab-btn active' : 'tab-btn',
+        text: s.label
+      });
+      btn.addEventListener('click', () => {
+        state.websiteSection = s.id;
+        renderWebsiteManagement(root);
+      });
+      return btn;
+    }));
+
+    const editorCard = el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('h2', { class: 'panel-title', text: sections.find(s => s.id === state.websiteSection)?.label || 'Editor' }),
+        tabs
+      ])
+    ]);
+
+    if (state.websiteSection === 'homepage') {
+      editorCard.appendChild(buildHomepageEditor(data.homepage || {}, root));
+    } else if (state.websiteSection === 'announcements') {
+      editorCard.appendChild(buildCollectionEditor('announcements', data.announcements?.items || [], [
+        { key: 'title', label: 'Title', type: 'text' },
+        { key: 'date', label: 'Date (YYYY-MM-DD)', type: 'date' },
+        { key: 'body', label: 'Announcement', type: 'textarea' },
+        { key: 'image', label: 'Image Path / URL (optional)', type: 'text' },
+        { key: 'published', label: 'Published on website', type: 'checkbox' }
+      ], () => ({ title: '', date: new Date().toISOString().slice(0, 10), body: '', image: '', published: true }), root));
+    } else if (state.websiteSection === 'gallery') {
+      editorCard.appendChild(buildCollectionEditor('gallery', data.gallery?.items || [], [
+        { key: 'caption', label: 'Caption', type: 'text' },
+        { key: 'image', label: 'Image Path / URL', type: 'text' },
+        { key: 'alt', label: 'Alt Text', type: 'text' },
+        { key: 'published', label: 'Show on website', type: 'checkbox' }
+      ], () => ({ caption: '', image: '/images/uploads/', alt: '', published: true }), root));
+    } else if (state.websiteSection === 'faq') {
+      editorCard.appendChild(buildCollectionEditor('faq', data.faq?.items || [], [
+        { key: 'question', label: 'Question', type: 'text' },
+        { key: 'answer', label: 'Answer', type: 'textarea' },
+        { key: 'published', label: 'Published', type: 'checkbox' }
+      ], () => ({ question: '', answer: '', published: true }), root));
+    }
+
+    root.replaceChildren(decapCard, editorCard);
+  }
+
+  function buildHomepageEditor(hp, root) {
+    const inputs = {
+      tagline: el('input', { type: 'text', value: hp.tagline || '' }),
+      about: el('textarea', { value: hp.about || '' }),
+      roadmap1: el('input', { type: 'text', value: hp.roadmap1 || '' }),
+      roadmap2: el('input', { type: 'text', value: hp.roadmap2 || '' }),
+      roadmap3: el('input', { type: 'text', value: hp.roadmap3 || '' }),
+      email: el('input', { type: 'email', value: hp.email || '' }),
+      announcement: el('textarea', { value: hp.announcement || '' }),
+      show_announcement: el('input', { type: 'checkbox', checked: Boolean(hp.show_announcement) }),
+      instagram: el('input', { type: 'url', value: hp.instagram || '' }),
+      facebook: el('input', { type: 'url', value: hp.facebook || '' }),
+      x_url: el('input', { type: 'url', value: hp.x_url || '' }),
+      hero_image: el('input', { type: 'text', value: hp.hero_image || '' })
+    };
+    inputs.about.value = hp.about || '';
+    inputs.announcement.value = hp.announcement || '';
+
+    const saveBtn = el('button', { type: 'button', class: 'btn-gold', text: 'Save Homepage Content', disabled: !canEdit() });
+    saveBtn.addEventListener('click', async () => {
+      saveBtn.disabled = true;
+      try {
+        const payload = {
+          tagline: inputs.tagline.value.trim(),
+          about: inputs.about.value.trim(),
+          roadmap1: inputs.roadmap1.value.trim(),
+          roadmap2: inputs.roadmap2.value.trim(),
+          roadmap3: inputs.roadmap3.value.trim(),
+          email: inputs.email.value.trim(),
+          announcement: inputs.announcement.value.trim(),
+          show_announcement: inputs.show_announcement.checked,
+          instagram: inputs.instagram.value.trim(),
+          facebook: inputs.facebook.value.trim(),
+          x_url: inputs.x_url.value.trim(),
+          hero_image: inputs.hero_image.value.trim()
+        };
+        const res = await api('/api/admin/website', {
+          method: 'PUT',
+          body: JSON.stringify({ section: 'homepage', data: payload })
+        });
+        state.websiteData.homepage = res.data;
+        toast('Homepage content saved.');
+        renderWebsiteManagement(root);
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        saveBtn.disabled = !canEdit();
+      }
+    });
+
+    return el('div', null, [
+      el('div', { class: 'form-grid' }, [
+        el('div', { class: 'field-group form-grid-full' }, [el('label', { text: 'Tagline' }), inputs.tagline]),
+        el('div', { class: 'field-group form-grid-full' }, [el('label', { text: 'About Text' }), inputs.about]),
+        el('div', { class: 'field-group' }, [el('label', { text: 'Roadmap Stage 1' }), inputs.roadmap1]),
+        el('div', { class: 'field-group' }, [el('label', { text: 'Roadmap Stage 2' }), inputs.roadmap2]),
+        el('div', { class: 'field-group' }, [el('label', { text: 'Roadmap Stage 3' }), inputs.roadmap3]),
+        el('div', { class: 'field-group' }, [el('label', { text: 'Contact Email' }), inputs.email]),
+        el('div', { class: 'field-group form-grid-full' }, [el('label', { text: 'Banner Announcement Text' }), inputs.announcement]),
+        el('div', { class: 'field-group form-grid-full' }, [
+          el('label', { class: 'checkbox-row' }, [inputs.show_announcement, el('span', { text: 'Show homepage announcement banner' })])
+        ]),
+        el('div', { class: 'field-group' }, [el('label', { text: 'Instagram URL' }), inputs.instagram]),
+        el('div', { class: 'field-group' }, [el('label', { text: 'Facebook URL' }), inputs.facebook]),
+        el('div', { class: 'field-group' }, [el('label', { text: 'X (Twitter) URL' }), inputs.x_url]),
+        el('div', { class: 'field-group' }, [el('label', { text: 'Hero Image Path (optional)' }), inputs.hero_image])
+      ]),
+      el('div', { class: 'action-row', style: 'margin-top:16px' }, [saveBtn])
+    ]);
+  }
+
+  function buildCollectionEditor(sectionKey, itemsList, fields, factory, root) {
+    const items = itemsList.map(item => ({ ...item }));
+    const wrapper = el('div');
+
+    const renderList = () => {
+      wrapper.replaceChildren();
+      items.forEach((item, index) => {
+        const card = el('div', { class: 'collection-card' });
+        const head = el('div', { class: 'panel-head' }, [
+          el('strong', { text: `Entry #${index + 1}` }),
+          el('button', {
+            type: 'button',
+            class: 'btn-outline-danger btn-sm',
+            text: 'Remove',
+            disabled: !canEdit(),
+            onClick: () => {
+              items.splice(index, 1);
+              renderList();
+            }
+          })
+        ]);
+        card.appendChild(head);
+
+        const grid = el('div', { class: 'form-grid' });
+        for (const field of fields) {
+          if (field.type === 'checkbox') {
+            const cb = el('input', { type: 'checkbox', checked: Boolean(item[field.key]) });
+            cb.addEventListener('change', () => { item[field.key] = cb.checked; });
+            grid.appendChild(el('div', { class: 'field-group form-grid-full' }, [
+              el('label', { class: 'checkbox-row' }, [cb, el('span', { text: field.label })])
+            ]));
+          } else if (field.type === 'textarea') {
+            const ta = el('textarea');
+            ta.value = item[field.key] || '';
+            ta.addEventListener('input', () => { item[field.key] = ta.value; });
+            grid.appendChild(el('div', { class: 'field-group form-grid-full' }, [el('label', { text: field.label }), ta]));
+          } else {
+            const inp = el('input', { type: field.type || 'text', value: item[field.key] || '' });
+            inp.addEventListener('input', () => { item[field.key] = inp.value; });
+            grid.appendChild(el('div', { class: 'field-group' }, [el('label', { text: field.label }), inp]));
+          }
+        }
+        card.appendChild(grid);
+        wrapper.appendChild(card);
+      });
+
+      const addBtn = el('button', {
+        type: 'button',
+        class: 'btn-secondary',
+        text: '+ Add Entry',
+        disabled: !canEdit(),
+        onClick: () => {
+          items.unshift(factory());
+          renderList();
+        }
+      });
+
+      const saveBtn = el('button', {
+        type: 'button',
+        class: 'btn-gold',
+        text: `Save ${sectionKey.toUpperCase()}`,
+        disabled: !canEdit(),
+        onClick: async () => {
+          saveBtn.disabled = true;
+          try {
+            const res = await api('/api/admin/website', {
+              method: 'PUT',
+              body: JSON.stringify({ section: sectionKey, data: { items } })
+            });
+            state.websiteData[sectionKey] = res.data;
+            toast(`${sectionKey} updates saved.`);
+            renderWebsiteManagement(root);
+          } catch (err) {
+            toast(err.message, true);
+          } finally {
+            saveBtn.disabled = !canEdit();
+          }
+        }
+      });
+
+      wrapper.appendChild(el('div', { class: 'action-row' }, [addBtn, saveBtn]));
+    };
+
+    renderList();
+    return wrapper;
+  }
+
+  // ==================== 7. SECURITY CENTRE ====================
+  function renderSecurityCentre(root, data) {
+    const sec = data.security || {};
+    const statusGrid = el('section', { class: 'kpi-grid' }, [
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Password Hashing' }),
+        el('p', { class: 'kpi-value', text: sec.passwordHashMode === 'scrypt' ? 'SCRYPT' : 'ENV KEY' }),
+        el('p', { class: 'kpi-sub', text: sec.passwordHashMode === 'scrypt' ? 'Salted scrypt verified' : 'Using ADMIN_PASSWORD env' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Two-Factor Auth (TOTP)' }),
+        el('p', { class: 'kpi-value', text: sec.twoFactorEnabled ? 'ACTIVE' : 'OPTIONAL' }),
+        el('p', { class: 'kpi-sub', text: sec.twoFactorEnabled ? '6-digit RFC 6238 enforced' : 'Set ADMIN_TOTP_SECRET to enable' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'RBAC Session Role' }),
+        el('p', { class: 'kpi-value', text: (sec.currentRole || 'viewer').toUpperCase() }),
+        el('p', { class: 'kpi-sub', text: sec.sessionSigning || 'Signed HttpOnly Cookie' })
+      ]),
+      el('div', { class: 'kpi-card' }, [
+        el('p', { class: 'kpi-label', text: 'Login History Rows' }),
+        el('p', { class: 'kpi-value', text: String((data.loginHistory || []).length) }),
+        el('p', { class: 'kpi-sub', text: `${(data.auditLogs || []).length} audit entries stored` })
+      ])
+    ]);
+
+    const fileInput = el('input', { type: 'file', accept: 'application/json' });
+    const restoreBtn = el('button', { type: 'button', class: 'btn-outline-danger', text: 'Restore From JSON Backup', disabled: !isSuperAdmin() });
+    restoreBtn.addEventListener('click', async () => {
+      const file = fileInput.files?.[0];
+      if (!file) {
+        toast('Choose a valid ZUBEEN JSON backup file first.', true);
+        return;
+      }
+      const ok = await confirmAction(
+        'Restore Database & CMS Backup',
+        'Restoring overwrites current submissions, settings, and _data JSON files with the uploaded backup bundle. Continue?'
+      );
+      if (!ok) return;
+      try {
+        const parsed = JSON.parse(await file.text());
+        const res = await api('/api/admin/restore', {
+          method: 'POST',
+          body: JSON.stringify(parsed)
+        });
+        toast(`Restored ${res.restoredSubmissions} submissions and site data.`);
+        loadModuleData();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    });
+
+    const backupCard = el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: 'Database Backup & Recovery' }),
+          el('p', { class: 'panel-desc', text: 'Download a full persistent snapshot of submissions, audit trails, settings, and _data CMS JSON files.' })
+        ]),
+        isSuperAdmin()
+          ? el('a', { class: 'btn-gold btn-sm', href: '/api/admin/backup', text: 'Download JSON Backup' })
+          : el('span', { class: 'kpi-sub', text: 'Super Admin required for backup & restore' })
+      ]),
+      el('div', { class: 'toolbar' }, [fileInput, restoreBtn])
+    ]);
+
+    const auditCard = el('div', { class: 'panel-card' }, [
+      el('h2', { class: 'panel-title', text: 'Audit Logs' }),
+      el('div', { class: 'table-wrap', style: 'margin-top:12px' }, [
+        el('table', { class: 'data-table' }, [
+          el('thead', null, [el('tr', null, [
+            el('th', { text: 'Time (IST)' }),
+            el('th', { text: 'Actor' }),
+            el('th', { text: 'Action' }),
+            el('th', { text: 'Target' }),
+            el('th', { text: 'Detail' })
+          ])]),
+          el('tbody', null, (data.auditLogs || []).map(row => el('tr', null, [
+            el('td', { text: fmtDate(row.at) }),
+            el('td', { text: `${row.actor} (${row.role})` }),
+            el('td', { class: 'mono-value', text: row.action }),
+            el('td', { text: row.target || '—' }),
+            el('td', { text: row.detail || '—' })
+          ])))
+        ])
+      ])
+    ]);
+
+    const loginCard = el('div', { class: 'panel-card' }, [
+      el('h2', { class: 'panel-title', text: 'Login History' }),
+      el('div', { class: 'table-wrap', style: 'margin-top:12px' }, [
+        el('table', { class: 'data-table' }, [
+          el('thead', null, [el('tr', null, [
+            el('th', { text: 'Time (IST)' }),
+            el('th', { text: 'Email' }),
+            el('th', { text: 'Outcome' }),
+            el('th', { text: 'IP' })
+          ])]),
+          el('tbody', null, (data.loginHistory || []).map(row => el('tr', null, [
+            el('td', { text: fmtDate(row.at) }),
+            el('td', { text: row.email || '—' }),
+            el('td', null, [
+              el('span', {
+                class: `status-pill ${row.outcome === 'success' ? 'status-ok' : row.outcome === 'logout' ? 'status-pending' : 'status-failed'}`,
+                text: row.outcome
+              })
+            ]),
+            el('td', { class: 'mono-value', text: row.ip || '—' })
+          ])))
+        ])
+      ])
+    ]);
+
+    const rbacCard = buildRbacMatrixCard();
+    root.replaceChildren(statusGrid, rbacCard, backupCard, el('div', { class: 'grid-2' }, [auditCard, loginCard]));
+  }
+
+  function buildRbacMatrixCard() {
+    return el('div', { class: 'panel-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: 'Role-Based Access Control (RBAC) & Session Hardening' }),
+          el('p', { class: 'panel-desc', text: 'Server-enforced permissions checked on every API endpoint. Login attempts are rate-limited (8 failures / 15 min per IP) and sign-out revokes active tokens immediately.' })
+        ])
+      ]),
+      el('div', { class: 'table-wrap' }, [
+        el('table', { class: 'data-table' }, [
+          el('thead', null, [el('tr', null, [
+            el('th', { text: 'Role' }),
+            el('th', { text: 'Dashboard & Logs' }),
+            el('th', { text: 'Tickets, Timer & CMS' }),
+            el('th', { text: 'Solana Config & Backup/Restore' })
+          ])]),
+          el('tbody', null, [
+            ['super_admin', 'Full Access', 'Read & Write', 'Full Access'],
+            ['moderator', 'Read Access', 'Read & Write', 'Restricted (403)'],
+            ['viewer', 'Read Access', 'Read-Only (403)', 'Restricted (403)']
+          ].map(row => el('tr', null, row.map((cell, idx) =>
+            idx === 0 ? el('td', { class: 'mono-value', text: cell }) : el('td', { text: cell })
+          ))))
+        ])
+      ])
+    ]);
+  }
+
+  // ==================== 8. SETTINGS ====================
+  function renderSettings(root, data) {
+    const s = data.settings || {};
+    const conn = data.connections || {};
+
+    const nameInput = el('input', { type: 'text', value: s.adminDisplayName || '' });
+    const regCheck = el('input', { type: 'checkbox', checked: Boolean(s.notifyRegistrations) });
+    const contactCheck = el('input', { type: 'checkbox', checked: Boolean(s.notifyContact) });
+    const supportCheck = el('input', { type: 'checkbox', checked: Boolean(s.notifySupport) });
+    const digestSelect = el('select', null, [
+      el('option', { value: 'realtime', text: 'Real-time (when SMTP configured)' }),
+      el('option', { value: 'daily', text: 'Daily Summary' }),
+      el('option', { value: 'weekly', text: 'Weekly Summary' })
+    ]);
+    digestSelect.value = s.digestFrequency || 'daily';
+
+    const saveBtn = el('button', { type: 'button', class: 'btn-gold', text: 'Save Settings', disabled: !canEdit() });
+    saveBtn.addEventListener('click', async () => {
+      saveBtn.disabled = true;
+      try {
+        const res = await api('/api/admin/settings', {
+          method: 'PUT',
+          body: JSON.stringify({
+            adminDisplayName: nameInput.value.trim(),
+            notifyRegistrations: regCheck.checked,
+            notifyContact: contactCheck.checked,
+            notifySupport: supportCheck.checked,
+            digestFrequency: digestSelect.value
+          })
+        });
+        state.settingsData.settings = res.settings;
+        toast('Admin preferences saved.');
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        saveBtn.disabled = !canEdit();
+      }
+    });
+
+    const profileCard = el('div', { class: 'panel-card' }, [
+      el('h2', { class: 'panel-title', text: 'Admin Profile & Notification Preferences' }),
+      el('p', { class: 'panel-desc', text: `Signed in as ${data.profile?.email || ''} (${data.profile?.role || ''})` }),
+      el('div', { class: 'form-grid', style: 'margin-top:14px' }, [
+        el('div', { class: 'field-group' }, [el('label', { text: 'Display Name' }), nameInput]),
+        el('div', { class: 'field-group' }, [el('label', { text: 'Digest Cadence' }), digestSelect]),
+        el('div', { class: 'field-group form-grid-full' }, [
+          el('label', { class: 'checkbox-row' }, [regCheck, el('span', { text: 'Flag new community registrations in inbox' })]),
+          el('label', { class: 'checkbox-row' }, [contactCheck, el('span', { text: 'Flag new contact requests in inbox' })]),
+          el('label', { class: 'checkbox-row' }, [supportCheck, el('span', { text: 'Flag escalated chatbot support tickets' })])
+        ])
+      ]),
+      el('div', { class: 'action-row', style: 'margin-top:14px' }, [saveBtn])
+    ]);
+
+    const connectionItems = [
+      ['Persistent Disk Store (private_data/)', conn.persistentDiskStore, 'Active'],
+      ['External Hosted DB (Firebase/Cloud SQL)', conn.hostedDatabase, 'Not configured (declined)'],
+      ['Server Admin Authentication', conn.adminAuthentication, 'Configured'],
+      ['Two-Factor Authentication (TOTP)', conn.twoFactorTotp, 'Optional'],
+      ['GitHub OAuth (Decap CMS)', conn.githubOAuth, 'Needs GITHUB_CLIENT_ID/SECRET'],
+      ['Solana Mainnet RPC', conn.solanaRpc, 'Unreachable'],
+      ['DexScreener API', conn.dexScreenerApi, 'Unreachable'],
+      ['Outbound Email (SMTP)', conn.outboundEmailSmtp, 'Needs SMTP_HOST env']
+    ];
+
+    const connCard = el('div', { class: 'panel-card' }, [
+      el('h2', { class: 'panel-title', text: 'API & Integration Status' }),
+      el('p', { class: 'panel-desc', text: 'Live verified service connectivity checks.' }),
+      el('div', { class: 'table-wrap', style: 'margin-top:14px' }, [
+        el('table', { class: 'data-table' }, [
+          el('thead', null, [el('tr', null, [el('th', { text: 'Integration' }), el('th', { text: 'Status' })])]),
+          el('tbody', null, connectionItems.map(([label, ok, alt]) => el('tr', null, [
+            el('td', { text: label }),
+            el('td', null, [
+              el('span', {
+                class: `status-pill ${ok ? 'status-ok' : 'status-pending'}`,
+                text: ok ? 'Connected / Active' : alt
+              })
+            ])
+          ])))
+        ])
+      ])
+    ]);
+
+    root.replaceChildren(profileCard, connCard);
+  }
+
+  // ==================== BOOTSTRAP ====================
+  async function init() {
+    updateIstClock();
+    setInterval(updateIstClock, 1000);
+
+    document.getElementById('sidebar-toggle')?.addEventListener('click', () => toggleSidebar(true));
+    document.getElementById('sidebar-close')?.addEventListener('click', () => toggleSidebar(false));
+    document.getElementById('sidebar-backdrop')?.addEventListener('click', () => toggleSidebar(false));
+    document.getElementById('drawer-close')?.addEventListener('click', closeDrawer);
+    document.getElementById('drawer-backdrop')?.addEventListener('click', closeDrawer);
+    document.getElementById('refresh-module-btn')?.addEventListener('click', loadModuleData);
+
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      btn.addEventListener('click', () => selectModule(btn.dataset.module));
+    });
+    document.querySelector('.brand-lockup')?.addEventListener('click', e => {
+      e.preventDefault();
+      selectModule('dashboard');
+    });
+
+    document.getElementById('login-form')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const errBox = document.getElementById('login-error');
+      const submitBtn = document.getElementById('login-submit');
+      errBox.hidden = true;
+      submitBtn.disabled = true;
+
+      try {
+        await api('/api/admin/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({
+            email: document.getElementById('login-email').value.trim(),
+            password: document.getElementById('login-password').value,
+            totp: document.getElementById('login-totp').value.trim()
+          })
+        });
+        document.getElementById('login-password').value = '';
+        document.getElementById('login-totp').value = '';
+        const status = await api('/api/admin/auth/status');
+        showAppShell(status);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.hidden = false;
+      } finally {
+        submitBtn.disabled = false;
+      }
+    });
+
+    document.getElementById('config-banner-btn')?.addEventListener('click', () => selectModule('security'));
+
+    document.getElementById('logout-btn')?.addEventListener('click', async () => {
+      if (!state.configured && !state.user) {
+        selectModule('security');
+        return;
+      }
+      try {
+        await api('/api/admin/auth/logout', { method: 'POST' });
+      } catch {
+        // Proceed to sign-in view cleanly
+      }
+      state.user = null;
+      const status = await api('/api/admin/auth/status').catch(() => ({ configured: true, authenticated: false }));
+      showAuthGate(status);
+      toast('Signed out securely.');
+    });
+
+    try {
+      const status = await api('/api/admin/auth/status');
+      state.integrations = status.integrations || {};
+      if (status.authenticated && status.user) {
+        showAppShell(status);
+      } else if (status.configured) {
+        showAuthGate(status);
+      } else {
+        showLockedShell(status);
+      }
+    } catch {
+      showLockedShell({ configured: false, authenticated: false, integrations: {} });
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', init);
+})();

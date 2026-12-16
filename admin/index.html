@@ -3,250 +3,191 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="robots" content="noindex">
+  <meta name="robots" content="noindex,nofollow">
   <meta name="theme-color" content="#050505">
-  <title>ZUBEEN Admin — Content &amp; Operations</title>
-  <link href="/admin/config.yml" type="text/yaml" rel="cms-config-url">
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Manrope:wght@600;700;800&display=swap">
-  <style>
-    :root {
-      --bg-black: #050505;
-      --bg-obsidian: #0B0B0D;
-      --bg-surface: #121216;
-      --gold-champagne: #D6B46A;
-      --gold-metallic: #C49A45;
-      --silver-soft: #C7CBD1;
-      --platinum-white: #F5F3ED;
-      --border-gold: rgba(214, 180, 106, 0.28);
-      --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-    }
-
-    * { box-sizing: border-box; }
-
-    html, body {
-      margin: 0;
-      min-height: 100%;
-      background:
-        radial-gradient(ellipse 75% 45% at 50% 0%, rgba(214, 180, 106, 0.1), transparent 65%),
-        var(--bg-black);
-      color: var(--platinum-white);
-      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, sans-serif;
-      color-scheme: dark;
-    }
-
-    .admin-topbar {
-      position: sticky;
-      top: 0;
-      z-index: 1000;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 16px;
-      padding: 12px 24px;
-      background: rgba(5, 5, 5, 0.92);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border-bottom: 1px solid var(--border-gold);
-      animation: admin-bar-in 0.55s var(--ease-out) both;
-    }
-
-    .admin-brand {
-      display: flex;
-      align-items: center;
-      gap: 14px;
-      min-width: 0;
-    }
-
-    .admin-logo {
-      font: 800 18px/1 'Manrope', sans-serif;
-      letter-spacing: 0.16em;
-      color: var(--platinum-white);
-      text-decoration: none;
-      text-shadow: 0 0 18px rgba(214, 180, 106, 0.38);
-      white-space: nowrap;
-      transition: text-shadow 0.22s var(--ease-out), transform 0.22s var(--ease-out);
-    }
-
-    .admin-logo:hover {
-      text-shadow: 0 0 26px rgba(214, 180, 106, 0.6);
-      transform: translate3d(0, -1px, 0);
-    }
-
-    .admin-logo span {
-      color: var(--gold-champagne);
-    }
-
-    .admin-subtitle {
-      font-size: 12px;
-      color: var(--silver-soft);
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      white-space: nowrap;
-      overflow: hidden;
-      text-overflow: ellipsis;
-    }
-
-    .admin-back {
-      display: inline-flex;
-      align-items: center;
-      min-height: 36px;
-      padding: 6px 14px;
-      background: linear-gradient(135deg, #F0DCB0 0%, #D6B46A 48%, #C49A45 100%);
-      color: var(--bg-black);
-      border-radius: 4px;
-      font: 700 12px/1 'Manrope', sans-serif;
-      letter-spacing: 0.05em;
-      text-decoration: none;
-      white-space: nowrap;
-      flex-shrink: 0;
-      transition: transform 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), filter 0.2s var(--ease-out);
-    }
-
-    .admin-back:hover {
-      transform: translate3d(0, -1px, 0);
-      box-shadow: 0 8px 24px rgba(214, 180, 106, 0.28);
-      filter: brightness(1.06);
-    }
-
-    .admin-back:active {
-      transform: scale(0.98);
-    }
-
-    /* Professional Black, Gold & Platinum theme + smooth transitions for Decap CMS */
-    #nc-root {
-      min-height: calc(100vh - 61px);
-      background: transparent;
-      animation: admin-fade-in 0.6s var(--ease-out) 0.1s both;
-    }
-
-    #nc-root * {
-      transition: background-color 0.2s var(--ease-out), border-color 0.2s var(--ease-out), color 0.2s var(--ease-out), box-shadow 0.2s var(--ease-out), transform 0.2s var(--ease-out);
-    }
-
-    #nc-root [class*="AuthenticationPage"] {
-      background:
-        radial-gradient(circle at 50% 35%, rgba(214, 180, 106, 0.12), transparent 60%),
-        var(--bg-black) !important;
-      color: var(--platinum-white) !important;
-    }
-
-    #nc-root [class*="LoginButton"],
-    #nc-root button[class*="Button-default"] {
-      background: linear-gradient(135deg, #F0DCB0 0%, #D6B46A 48%, #C49A45 100%) !important;
-      color: var(--bg-black) !important;
-      border: 1px solid rgba(240, 220, 176, 0.65) !important;
-      font-family: 'Manrope', sans-serif !important;
-      font-weight: 700 !important;
-      border-radius: 4px !important;
-      box-shadow: 0 8px 24px rgba(214, 180, 106, 0.2) !important;
-    }
-
-    #nc-root [class*="LoginButton"]:hover,
-    #nc-root button[class*="Button-default"]:hover {
-      transform: translate3d(0, -1px, 0) !important;
-      box-shadow: 0 12px 28px rgba(214, 180, 106, 0.32) !important;
-    }
-
-    #nc-root [class*="AppHeader"] {
-      background-color: var(--bg-obsidian) !important;
-      border-bottom: 1px solid var(--border-gold) !important;
-      color: var(--platinum-white) !important;
-    }
-
-    #nc-root [class*="AppHeader"] a,
-    #nc-root [class*="AppHeader"] button {
-      color: var(--silver-soft) !important;
-    }
-
-    #nc-root [class*="AppHeader"] a:hover,
-    #nc-root [class*="AppHeader"] a[class*="active"] {
-      color: var(--gold-champagne) !important;
-    }
-
-    #nc-root [class*="SidebarContainer"],
-    #nc-root aside {
-      background-color: var(--bg-obsidian) !important;
-      border-right: 1px solid rgba(214, 180, 106, 0.18) !important;
-      color: var(--platinum-white) !important;
-    }
-
-    #nc-root [class*="MainContainer"],
-    #nc-root [class*="CollectionMain"],
-    #nc-root [class*="EditorContainer"] {
-      background-color: var(--bg-black) !important;
-      color: var(--platinum-white) !important;
-    }
-
-    #nc-root [class*="Card"],
-    #nc-root [class*="ListCard"],
-    #nc-root [class*="ControlPaneContainer"] {
-      background-color: var(--bg-surface) !important;
-      border: 1px solid var(--border-gold) !important;
-      color: var(--platinum-white) !important;
-    }
-
-    #nc-root [class*="Card"]:hover,
-    #nc-root [class*="ListCard"]:hover {
-      border-color: rgba(214, 180, 106, 0.6) !important;
-      transform: translate3d(0, -2px, 0) !important;
-    }
-
-    #nc-root input,
-    #nc-root textarea,
-    #nc-root select {
-      background-color: var(--bg-obsidian) !important;
-      color: var(--platinum-white) !important;
-      border-color: rgba(199, 203, 209, 0.25) !important;
-    }
-
-    #nc-root input:focus,
-    #nc-root textarea:focus,
-    #nc-root select:focus {
-      border-color: var(--gold-champagne) !important;
-      box-shadow: 0 0 0 2px rgba(214, 180, 106, 0.16) !important;
-    }
-
-    #nc-root label,
-    #nc-root [class*="FieldLabel"] {
-      color: var(--silver-soft) !important;
-    }
-
-    @keyframes admin-bar-in {
-      from { opacity: 0; transform: translate3d(0, -10px, 0); }
-      to { opacity: 1; transform: translate3d(0, 0, 0); }
-    }
-
-    @keyframes admin-fade-in {
-      from { opacity: 0; transform: translate3d(0, 8px, 0); }
-      to { opacity: 1; transform: translate3d(0, 0, 0); }
-    }
-
-    @media (max-width: 600px) {
-      .admin-topbar {
-        padding: 10px 16px;
-      }
-      .admin-subtitle {
-        display: none;
-      }
-    }
-
-    @media (prefers-reduced-motion: reduce) {
-      *, *::before, *::after {
-        animation-duration: 0.01ms !important;
-        transition-duration: 0.01ms !important;
-      }
-    }
-  </style>
+  <title>ZUBEEN (ZG) — Admin Command Centre</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap">
+  <link rel="stylesheet" href="/admin/admin.css">
 </head>
 <body>
-  <header class="admin-topbar">
-    <div class="admin-brand">
-      <a class="admin-logo" href="/">ZG<span>.</span></a>
-      <span class="admin-subtitle">ZUBEEN Admin Console</span>
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <div id="boot-screen" class="boot-screen" role="status">
+    <span class="brand-mark">ZG<span>.</span></span>
+    <p>Loading ZUBEEN Admin Command Centre…</p>
+  </div>
+
+  <!-- AUTHENTICATION / SERVER CONFIG GATE -->
+  <section id="auth-gate" class="auth-gate" hidden>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <span class="brand-mark">ZG<span>.</span></span>
+        <span class="auth-eyebrow">ZUBEEN (ZG) · RESTRICTED COMMAND CENTRE</span>
+      </div>
+      <h1 id="auth-title">Administrator Sign In</h1>
+      <p id="auth-subtitle" class="auth-subtitle">Verify your identity to access customer submissions, launch controls, token monitoring, and site operations.</p>
+
+      <div id="auth-unconfigured" class="notice-panel notice-warn" hidden>
+        <div class="notice-head">
+          <h2>Server Authentication Configuration Required</h2>
+          <span class="status-pill status-pending">Configuration Required</span>
+        </div>
+        <p>This Command Centre enforces real server-side authorization before exposing any private records or controls. No fallback bypass or simulated data is permitted. Configure these environment variables on your host and restart the server:</p>
+        <ul class="env-list">
+          <li><code>ADMIN_EMAIL</code> — Authorized administrator login email</li>
+          <li><code>ADMIN_PASSWORD_HASH</code> (or <code>ADMIN_PASSWORD</code>) — Salted scrypt password hash (<code>scrypt$salt$hex</code>) or server password</li>
+          <li><code>ADMIN_SESSION_SECRET</code> — Random signing secret (minimum 16 characters; 32+ recommended)</li>
+          <li><code>ADMIN_TOTP_SECRET</code> — Optional Base32 secret to enforce 6-digit 2FA authenticator codes</li>
+        </ul>
+        <div class="auth-footer-links">
+          <a class="btn-secondary" href="/">Return to Public Website</a>
+          <a class="btn-secondary" href="/admin/cms.html">Open Decap CMS (GitHub OAuth)</a>
+        </div>
+      </div>
+
+      <form id="login-form" class="login-form" novalidate hidden>
+        <div class="field-group">
+          <label for="login-email">Administrator Email</label>
+          <input id="login-email" name="email" type="email" autocomplete="username" required placeholder="officialzubeencoin@gmail.com">
+        </div>
+        <div class="field-group">
+          <label for="login-password">Password</label>
+          <input id="login-password" name="password" type="password" autocomplete="current-password" required placeholder="Enter server password">
+        </div>
+        <div id="login-totp-group" class="field-group" hidden>
+          <label for="login-totp">Two-Factor Code (6-digit Authenticator)</label>
+          <input id="login-totp" name="totp" type="text" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="000000">
+        </div>
+        <p id="login-error" class="form-error" role="alert" hidden></p>
+        <button id="login-submit" type="submit" class="btn-gold btn-full">Authenticate &amp; Enter</button>
+        <div class="auth-footer-links">
+          <a href="/" class="text-link">Public Website</a>
+          <a href="/admin/cms.html" class="text-link">Decap CMS (GitHub)</a>
+        </div>
+      </form>
     </div>
-    <a class="admin-back" href="/">Back to site</a>
-  </header>
-  <div id="nc-root"></div>
-  <script src="https://cdn.jsdelivr.net/npm/decap-cms@^3.0.0/dist/decap-cms.js"></script>
+  </section>
+
+  <!-- AUTHENTICATED COMMAND CENTRE SHELL -->
+  <div id="app-shell" class="app-shell" hidden>
+    <div id="sidebar-backdrop" class="sidebar-backdrop" hidden></div>
+
+    <aside id="admin-sidebar" class="sidebar" aria-label="Admin Command Centre navigation">
+      <div class="sidebar-head">
+        <a href="#dashboard" class="brand-lockup" data-nav="dashboard">
+          <span class="brand-mark">ZG<span>.</span></span>
+          <span class="brand-sub">Command Centre</span>
+        </a>
+        <button id="sidebar-close" type="button" class="icon-btn mobile-only" aria-label="Close navigation menu">&times;</button>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebar-nav">
+        <button type="button" class="nav-item active" data-module="dashboard">
+          <span class="nav-code">01</span>
+          <span class="nav-label">Executive Dashboard</span>
+        </button>
+        <button type="button" class="nav-item" data-module="customers">
+          <span class="nav-code">02</span>
+          <span class="nav-label">Customer Management</span>
+          <span class="nav-count" id="badge-customers">0</span>
+        </button>
+        <button type="button" class="nav-item" data-module="inbox">
+          <span class="nav-code">03</span>
+          <span class="nav-label">Support Inbox</span>
+          <span class="nav-count" id="badge-open-tickets">0</span>
+        </button>
+        <button type="button" class="nav-item" data-module="token">
+          <span class="nav-code">04</span>
+          <span class="nav-label">Token Monitor</span>
+        </button>
+        <button type="button" class="nav-item" data-module="launch">
+          <span class="nav-code">05</span>
+          <span class="nav-label">Launch Control</span>
+        </button>
+        <button type="button" class="nav-item" data-module="website">
+          <span class="nav-code">06</span>
+          <span class="nav-label">Website Management</span>
+        </button>
+        <button type="button" class="nav-item" data-module="security">
+          <span class="nav-code">07</span>
+          <span class="nav-label">Security Centre</span>
+        </button>
+        <button type="button" class="nav-item" data-module="settings">
+          <span class="nav-code">08</span>
+          <span class="nav-label">Settings</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-foot">
+        <div class="session-pill">
+          <span class="session-role" id="sidebar-role">ROLE</span>
+          <span class="session-email" id="sidebar-email">admin</span>
+        </div>
+        <div class="sidebar-foot-actions">
+          <a href="/" class="btn-secondary btn-sm">Public Site</a>
+          <button id="logout-btn" type="button" class="btn-outline-danger btn-sm">Sign Out</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="sidebar-toggle" type="button" class="icon-btn mobile-only" aria-label="Open navigation menu" aria-expanded="false">
+            <span></span><span></span><span></span>
+          </button>
+          <div>
+            <p class="topbar-kicker">ZUBEEN (ZG) OPERATIONS</p>
+            <h1 id="module-title" class="topbar-title">Executive Dashboard</h1>
+          </div>
+        </div>
+        <div class="topbar-right">
+          <span id="live-clock" class="mono-pill" title="India Standard Time">IST --:--</span>
+          <button id="refresh-module-btn" type="button" class="btn-secondary btn-sm">Refresh</button>
+        </div>
+      </header>
+
+      <div id="config-banner" class="config-banner" hidden>
+        <div class="config-banner-text">
+          <span class="status-pill status-pending">Security Setup Incomplete</span>
+          <span>Admin login credentials (<code>ADMIN_EMAIL</code>, <code>ADMIN_PASSWORD_HASH</code>, <code>ADMIN_SESSION_SECRET</code>) are not configured yet. Private customer records, inbox messages, audit logs, and write actions remain locked (<code>503</code>).</span>
+        </div>
+        <button id="config-banner-btn" type="button" class="btn-secondary btn-sm">Setup Checklist</button>
+      </div>
+
+      <main id="module-root" class="module-root" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <!-- SLIDE-OVER RECORD DRAWER -->
+  <div id="drawer-backdrop" class="modal-backdrop" hidden></div>
+  <aside id="record-drawer" class="record-drawer" aria-label="Record details" hidden>
+    <div class="drawer-header">
+      <div>
+        <span id="drawer-kicker" class="topbar-kicker">RECORD</span>
+        <h2 id="drawer-title">Submission Details</h2>
+      </div>
+      <button id="drawer-close" type="button" class="icon-btn" aria-label="Close record drawer">&times;</button>
+    </div>
+    <div id="drawer-body" class="drawer-body"></div>
+  </aside>
+
+  <!-- CONFIRMATION MODAL FOR DESTRUCTIVE / LIVE ACTIONS -->
+  <div id="confirm-modal" class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="confirm-title" hidden>
+    <div class="confirm-card">
+      <h2 id="confirm-title">Confirm Action</h2>
+      <p id="confirm-message"></p>
+      <div class="confirm-actions">
+        <button id="confirm-cancel" type="button" class="btn-secondary">Cancel</button>
+        <button id="confirm-accept" type="button" class="btn-gold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast-region" class="toast-region" aria-live="polite"></div>
+
+  <script src="/admin/admin.js" defer></script>
 </body>
 </html>

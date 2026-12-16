@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 Disallow: /admin/
-Sitemap: https://zubeen-zg-website.netlify.app/sitemap.xml
+Sitemap: https://ais-pre-hiyaa7c6ojc6y6gnla2umm-1043083704855.asia-east1.run.app/sitemap.xml

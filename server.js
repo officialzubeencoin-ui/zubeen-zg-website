@@ -3,49 +3,200 @@ import crypto from 'crypto';
 import fs from 'fs/promises';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import {
+  ensurePrivateStore,
+  listSubmissions,
+  createSubmission,
+  updateSubmission,
+  listAuditLogs,
+  appendAuditLog,
+  listLoginHistory,
+  appendLoginHistory,
+  getAdminSettings,
+  saveAdminSettings,
+  exportFullBackup,
+  restoreSubmissionsAndSettings,
+  verifyPassword,
+  verifyTotp,
+  signSessionToken,
+  verifySessionToken,
+  revokeSessionToken,
+  escapeCsvCell,
+  readJson,
+  writeJsonAtomic
+} from './private_store.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+const DATA_DIR = path.join(__dirname, '_data');
 
 const app = express();
 const PORT = Number(process.env.PORT) || 3000;
 const HOST = '0.0.0.0';
 const BASE58_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const SESSION_COOKIE = 'zg_admin_session';
 
 app.set('trust proxy', true);
 app.disable('x-powered-by');
 
-// Temporary in-memory store until persistent database (Firebase Firestore) is provisioned.
-const submissions = [];
-
 // Short-lived read-only cache for live public market feed to prevent Solana RPC throttling.
 let marketCache = { key: '', expiresAt: 0, payload: null };
 
-app.use(express.urlencoded({ extended: true, limit: '32kb' }));
-app.use(express.json({ limit: '32kb' }));
+// Login brute-force throttling per IP (max 8 failures per 15 minutes)
+const loginAttempts = new Map();
 
-// Protect backup directory from public HTTP access
-app.use('/_backup_original', (_req, res) => {
-  res.status(404).send('Not found');
+function pruneLoginAttempts(now) {
+  for (const [ip, entry] of loginAttempts.entries()) {
+    if (entry.resetAt < now) loginAttempts.delete(ip);
+  }
+}
+
+function checkLoginThrottle(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry || entry.resetAt < now) return { allowed: true };
+  return { allowed: entry.count < 8, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
+}
+
+function recordFailedLogin(ip) {
+  const now = Date.now();
+  if (loginAttempts.size > 500) pruneLoginAttempts(now);
+  const entry = loginAttempts.get(ip);
+  if (!entry || entry.resetAt < now) {
+    loginAttempts.set(ip, { count: 1, resetAt: now + 15 * 60 * 1000 });
+  } else {
+    entry.count += 1;
+  }
+}
+
+function clearLoginThrottle(ip) {
+  loginAttempts.delete(ip);
+}
+
+function parseCookies(header) {
+  const out = {};
+  if (!header || typeof header !== 'string') return out;
+  for (const part of header.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    const key = part.slice(0, eq).trim();
+    const rawVal = part.slice(eq + 1).trim();
+    try {
+      out[key] = decodeURIComponent(rawVal);
+    } catch {
+      out[key] = rawVal;
+    }
+  }
+  return out;
+}
+
+function getAuthConfig() {
+  const email = String(process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+  const passwordHash = String(process.env.ADMIN_PASSWORD_HASH || '').trim();
+  const passwordPlain = String(process.env.ADMIN_PASSWORD || '');
+  const sessionSecret = String(process.env.ADMIN_SESSION_SECRET || '').trim();
+  const totpSecret = String(process.env.ADMIN_TOTP_SECRET || '').trim();
+  const role = ['super_admin', 'moderator', 'viewer'].includes(process.env.ADMIN_ROLE)
+    ? process.env.ADMIN_ROLE
+    : 'super_admin';
+  const configured = Boolean(email && (passwordHash || passwordPlain) && sessionSecret.length >= 16);
+  return {
+    email,
+    passwordHash,
+    passwordPlain,
+    sessionSecret,
+    totpSecret,
+    totpRequired: Boolean(totpSecret),
+    role,
+    configured
+  };
+}
+
+function getAuthenticatedUser(req) {
+  const cfg = getAuthConfig();
+  if (!cfg.configured) return null;
+  const cookies = parseCookies(req.headers.cookie);
+  const token = cookies[SESSION_COOKIE];
+  if (!token) return null;
+  const session = verifySessionToken(token, cfg.sessionSecret);
+  if (!session || session.email !== cfg.email) return null;
+  return { email: session.email, role: session.role, token };
+}
+
+function requireAdminAuth(req, res, next) {
+  const cfg = getAuthConfig();
+  if (!cfg.configured) {
+    return res.status(503).json({
+      error: 'Admin authentication is not configured on this server. Set ADMIN_EMAIL, ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD), and ADMIN_SESSION_SECRET.'
+    });
+  }
+  const user = getAuthenticatedUser(req);
+  if (!user) {
+    return res.status(401).json({ error: 'Authentication required.' });
+  }
+  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('x-zubeen-admin') !== '1') {
+    return res.status(403).json({ error: 'Missing required CSRF verification header.' });
+  }
+  req.adminUser = user;
+  return next();
+}
+
+function requireRole(allowedRoles) {
+  return (req, res, next) => {
+    if (!req.adminUser || !allowedRoles.includes(req.adminUser.role)) {
+      return res.status(403).json({ error: 'Insufficient role permissions for this action.' });
+    }
+    return next();
+  };
+}
+
+app.use(express.urlencoded({ extended: true, limit: '128kb' }));
+app.use(express.json({ limit: '512kb' }));
+
+// Security headers (allow embedding inside authenticated AI Studio / Cloud Run frames)
+app.use((_req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader(
+    'Content-Security-Policy',
+    "frame-ancestors 'self' https://*.google.com https://*.googleusercontent.com https://*.run.app https://*.ai.studio"
+  );
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  next();
 });
 
-// Cache control: keep CMS data and APIs fresh; cache static CSS/JS/assets modestly
-app.use('/_data', (_req, res, next) => {
+function getRequestOrigin(req) {
+  const rawProto = String(req.get('x-forwarded-proto') || req.protocol || 'http').split(',')[0].trim().toLowerCase();
+  const proto = rawProto === 'https' ? 'https' : 'http';
+  const rawHost = String(req.get('x-forwarded-host') || req.get('host') || `localhost:${PORT}`).split(',')[0].trim();
+  const safeHost = /^[a-z0-9.-]+(?::\d{1,5})?$/i.test(rawHost) ? rawHost : `localhost:${PORT}`;
+  return `${proto}://${safeHost}`;
+}
+
+// Block private files, backups, git metadata, and server source from public HTTP access
+app.use((req, res, next) => {
+  if (/^\/(\.env|\.git|_backup_|private_data|private_store\.js|server\.js|package(-lock)?\.json|bun\.lock|metadata\.json)/i.test(req.path)) {
+    return res.status(404).send('Not found');
+  }
+  return next();
+});
+
+// Keep CMS data and APIs fresh
+app.use(['/_data', '/api'], (_req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
 
 // Dynamic host-aware SEO files
 app.get('/robots.txt', (req, res) => {
-  const origin = `${req.protocol}://${req.get('host')}`;
+  const origin = getRequestOrigin(req);
   res.type('text/plain').send(
     `User-agent: *\nAllow: /\nDisallow: /admin/\nSitemap: ${origin}/sitemap.xml\n`
   );
 });
 
 app.get('/sitemap.xml', (req, res) => {
-  const origin = `${req.protocol}://${req.get('host')}`;
+  const origin = getRequestOrigin(req);
   res.type('application/xml').send(
     `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n  <url><loc>${origin}/</loc></url>\n  <url><loc>${origin}/privacy.html</loc></url>\n  <url><loc>${origin}/terms.html</loc></url>\n</urlset>\n`
   );
@@ -58,7 +209,7 @@ app.get('/admin/config.yml', async (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     res.type('text/yaml');
     if (process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET && !/^\s*base_url:/m.test(raw)) {
-      const origin = `${req.protocol}://${req.get('host')}`;
+      const origin = getRequestOrigin(req);
       const injected = raw.replace(/^(backend:\r?\n)/, `$1  base_url: ${origin}\n`);
       return res.send(injected);
     }
@@ -78,7 +229,15 @@ app.get('/auth', (req, res) => {
     );
   }
   const state = crypto.randomBytes(16).toString('hex');
-  const origin = `${req.protocol}://${req.get('host')}`;
+  const origin = getRequestOrigin(req);
+  const isHttps = origin.startsWith('https://');
+  res.cookie('zg_oauth_state', state, {
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: isHttps,
+    path: '/callback',
+    maxAge: 10 * 60 * 1000
+  });
   const redirectUri = `${origin}/callback`;
   const scope = typeof req.query.scope === 'string' && req.query.scope ? req.query.scope : 'repo,user';
   const authUrl = new URL('https://github.com/login/oauth/authorize');
@@ -93,103 +252,146 @@ app.get('/callback', async (req, res) => {
   const clientId = process.env.GITHUB_CLIENT_ID;
   const clientSecret = process.env.GITHUB_CLIENT_SECRET;
   const code = typeof req.query.code === 'string' ? req.query.code : '';
+  const stateParam = typeof req.query.state === 'string' ? req.query.state : '';
+  const origin = getRequestOrigin(req);
+  const cookies = parseCookies(req.headers.cookie);
+  res.clearCookie('zg_oauth_state', {
+    path: '/callback',
+    httpOnly: true,
+    sameSite: 'lax',
+    secure: origin.startsWith('https://')
+  });
+
   if (!clientId || !clientSecret || !code) {
     return res.status(400).send('OAuth callback missing configuration or authorization code.');
   }
+  if (!cookies.zg_oauth_state || cookies.zg_oauth_state !== stateParam) {
+    return res.status(403).send('Invalid or expired OAuth state parameter.');
+  }
   try {
+    const redirectUri = `${origin}/callback`;
     const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code })
+      body: JSON.stringify({ client_id: clientId, client_secret: clientSecret, code, redirect_uri: redirectUri })
     });
     const tokenData = await tokenRes.json();
     if (!tokenRes.ok || tokenData.error || !tokenData.access_token) {
+      const errJson = JSON.stringify(tokenData.error_description || 'OAuth failed').replace(/</g, '\\u003c');
       return res.status(401).type('html').send(
-        `<script>window.opener.postMessage('authorization:github:error:${JSON.stringify(tokenData.error_description || 'OAuth failed')}', '*');window.close();</script>`
+        `<!doctype html><script>(function(){if(window.opener){window.opener.postMessage('authorization:github:error:${errJson}',window.location.origin);}window.close();})();</script>`
       );
     }
-    const payload = JSON.stringify({ token: tokenData.access_token, provider: 'github' });
+    const payload = JSON.stringify({ token: tokenData.access_token, provider: 'github' }).replace(/</g, '\\u003c');
     return res.type('html').send(
-      `<!doctype html><script>(function(){function receiveMessage(e){window.opener.postMessage('authorization:github:success:${payload}',e.origin);}window.addEventListener('message',receiveMessage,false);window.opener.postMessage('authorizing:github','*');})();</script>`
+      `<!doctype html><script>(function(){if(!window.opener){return;}function receiveMessage(e){if(e.origin!==window.location.origin){return;}window.opener.postMessage('authorization:github:success:${payload}',e.origin);}window.addEventListener('message',receiveMessage,false);window.opener.postMessage('authorizing:github',window.location.origin);})();</script>`
     );
-  } catch (err) {
+  } catch {
     return res.status(500).send('GitHub OAuth exchange failed.');
   }
 });
 
-// Read-only Market Dashboard endpoint (never fabricates prices, supply, or wallet balances)
-app.get('/api/market-data', async (_req, res) => {
-  res.set('Cache-Control', 'no-store');
-  try {
-    const raw = await fs.readFile(path.join(__dirname, '_data', 'market-dashboard.json'), 'utf8');
-    const settings = JSON.parse(raw);
-    if (!settings.enabled) {
-      return res.json({
-        wallet: 'Not configured',
+// Shared live market data helper (read-only, never fabricates prices or balances)
+async function fetchLiveMarketSnapshot() {
+  const settings = await readJson(path.join(DATA_DIR, 'market-dashboard.json'), { enabled: false });
+  if (!settings.enabled) {
+    return {
+      ok: true,
+      data: {
+        enabled: false,
+        wallet: settings.admin_wallet_address || 'Not configured',
+        mint: settings.mint_address || '',
         status: 'Dashboard disabled by admin',
         updated: 'Live figures will appear when valid public token and wallet details are configured.'
-      });
-    }
-    const mint = String(settings.mint_address || '').trim();
-    const wallet = String(settings.admin_wallet_address || '').trim();
-    if (!BASE58_RE.test(mint)) {
-      return res.json({
+      }
+    };
+  }
+  const mint = String(settings.mint_address || '').trim();
+  const wallet = String(settings.admin_wallet_address || '').trim();
+  if (!BASE58_RE.test(mint)) {
+    return {
+      ok: true,
+      data: {
+        enabled: true,
         wallet: wallet || 'Not configured',
+        mint,
         status: 'Awaiting valid token mint',
         updated: 'Live figures will appear when valid public token and wallet details are configured.'
-      });
-    }
-    if (!BASE58_RE.test(wallet)) {
-      return res.json({
+      }
+    };
+  }
+  if (!BASE58_RE.test(wallet)) {
+    return {
+      ok: true,
+      data: {
+        enabled: true,
         wallet: 'Not configured',
+        mint,
         status: 'Token mint set; admin wallet not configured',
         updated: 'Live figures will appear when valid public token and wallet details are configured.'
-      });
-    }
-
-    const cacheKey = `${mint}:${wallet}`;
-    if (marketCache.key === cacheKey && marketCache.expiresAt > Date.now() && marketCache.payload) {
-      return res.json(marketCache.payload);
-    }
-
-    const rpcUrl = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
-    const rpcCall = async (method, params) => {
-      const r = await fetch(rpcUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
-      });
-      if (!r.ok) throw new Error(`RPC HTTP ${r.status}`);
-      const json = await r.json();
-      if (json.error) throw new Error(json.error.message || 'Solana RPC error');
-      return json.result;
+      }
     };
+  }
 
-    const formatNum = value => Number(value).toLocaleString('en-US', { maximumFractionDigits: 6 });
+  const cacheKey = `${mint}:${wallet}`;
+  if (marketCache.key === cacheKey && marketCache.expiresAt > Date.now() && marketCache.payload) {
+    return { ok: true, data: marketCache.payload };
+  }
 
-    const [supplyResult, accountsResult, pairsResponse] = await Promise.all([
-      rpcCall('getTokenSupply', [mint]),
-      rpcCall('getTokenAccountsByOwner', [wallet, { mint }, { encoding: 'jsonParsed' }]),
-      fetch(`https://api.dexscreener.com/token-pairs/v1/solana/${encodeURIComponent(mint)}`).then(r => {
-        if (!r.ok) throw new Error(`DexScreener HTTP ${r.status}`);
-        return r.json();
-      })
-    ]);
+  const rpcUrl = process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com';
+  const rpcCall = async (method, params) => {
+    const r = await fetch(rpcUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+      signal: AbortSignal.timeout(6000)
+    });
+    if (!r.ok) throw new Error(`RPC HTTP ${r.status}`);
+    const json = await r.json();
+    if (json.error) throw new Error(json.error.message || 'Solana RPC error');
+    return json.result;
+  };
 
-    const supply = `${formatNum(supplyResult?.value?.uiAmountString || 0)} tokens`;
-    const holdingNum = (accountsResult?.value || []).reduce(
-      (sum, item) => sum + Number(item?.account?.data?.parsed?.info?.tokenAmount?.uiAmountString || 0),
-      0
-    );
-    const holdings = `${formatNum(holdingNum)} tokens`;
-    const pairs = Array.isArray(pairsResponse) ? pairsResponse.filter(p => p.chainId === 'solana') : [];
+  const formatNum = value => Number(value).toLocaleString('en-US', { maximumFractionDigits: 6 });
+
+  const [supplySettlement, accountsSettlement, pairsSettlement] = await Promise.allSettled([
+    rpcCall('getTokenSupply', [mint]),
+    rpcCall('getTokenAccountsByOwner', [wallet, { mint }, { encoding: 'jsonParsed' }]),
+    fetch(`https://api.dexscreener.com/token-pairs/v1/solana/${encodeURIComponent(mint)}`, {
+      signal: AbortSignal.timeout(6000)
+    }).then(r => {
+      if (!r.ok) throw new Error(`DexScreener HTTP ${r.status}`);
+      return r.json();
+    })
+  ]);
+
+  if (supplySettlement.status !== 'fulfilled' || accountsSettlement.status !== 'fulfilled') {
+    throw new Error('Solana RPC unavailable');
+  }
+
+  const supplyResult = supplySettlement.value;
+  const accountsResult = accountsSettlement.value;
+  const supply = `${formatNum(supplyResult?.value?.uiAmountString || 0)} tokens`;
+  const holdingNum = (accountsResult?.value || []).reduce(
+    (sum, item) => sum + Number(item?.account?.data?.parsed?.info?.tokenAmount?.uiAmountString || 0),
+    0
+  );
+  const holdings = `${formatNum(holdingNum)} tokens`;
+
+  let price = 'No active market';
+  let sells = 'No active market';
+  let cap = 'Not available';
+  let status = 'Token found; no active DEX pair';
+
+  if (pairsSettlement.status !== 'fulfilled') {
+    price = 'Unavailable';
+    sells = 'Unavailable';
+    status = 'Solana on-chain verified; DEX feed temporarily unavailable';
+  } else {
+    const pairs = Array.isArray(pairsSettlement.value)
+      ? pairsSettlement.value.filter(p => p.chainId === 'solana')
+      : [];
     pairs.sort((a, b) => (Number(b.liquidity?.usd) || 0) - (Number(a.liquidity?.usd) || 0));
-
-    let price = 'No active market';
-    let sells = 'No active market';
-    let cap = 'Not available';
-    let status = 'Token found; no active DEX pair';
-
     if (pairs.length) {
       const pair = pairs[0];
       price = pair.priceUsd ? `$${Number(pair.priceUsd).toPrecision(8)}` : 'Not available';
@@ -201,20 +403,30 @@ app.get('/api/market-data', async (_req, res) => {
           : 'Not available';
       status = 'Live market feed connected';
     }
+  }
 
-    const payload = {
-      wallet,
-      supply,
-      holdings,
-      price,
-      sells,
-      cap,
-      status,
-      updated: `Last checked: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`
-    };
-    marketCache = { key: cacheKey, expiresAt: Date.now() + 15000, payload };
-    return res.json(payload);
-  } catch (_err) {
+  const payload = {
+    enabled: true,
+    mint,
+    wallet,
+    supply,
+    holdings,
+    price,
+    sells,
+    cap,
+    status,
+    updated: `Last checked: ${new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST`
+  };
+  marketCache = { key: cacheKey, expiresAt: Date.now() + 15000, payload };
+  return { ok: true, data: payload };
+}
+
+// Public read-only Market Dashboard endpoint
+app.get('/api/market-data', async (_req, res) => {
+  try {
+    const result = await fetchLiveMarketSnapshot();
+    return res.json(result.data);
+  } catch {
     return res.status(502).json({
       status: 'Data feed temporarily unavailable',
       updated: 'Could not load current figures. Please try again later.'
@@ -222,18 +434,507 @@ app.get('/api/market-data', async (_req, res) => {
   }
 });
 
+// ========================
+// ADMIN AUTHENTICATION API
+// ========================
+app.get('/api/admin/auth/status', (req, res) => {
+  const cfg = getAuthConfig();
+  const user = getAuthenticatedUser(req);
+  res.json({
+    configured: cfg.configured,
+    authenticated: Boolean(user),
+    totpRequired: cfg.totpRequired,
+    user: user ? { email: user.email, role: user.role } : null,
+    integrations: {
+      adminAuth: cfg.configured,
+      twoFactorTotp: cfg.totpRequired,
+      githubOAuth: Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET),
+      persistentDiskStore: true
+    }
+  });
+});
+
+app.post('/api/admin/auth/login', async (req, res) => {
+  const cfg = getAuthConfig();
+  if (!cfg.configured) {
+    return res.status(503).json({
+      error: 'Server admin credentials are not configured. Set ADMIN_EMAIL, ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD), and ADMIN_SESSION_SECRET.'
+    });
+  }
+  const ip = req.ip || 'unknown';
+  const throttle = checkLoginThrottle(ip);
+  if (!throttle.allowed) {
+    return res.status(429).json({ error: `Too many failed attempts. Try again in ${throttle.retryAfterSec}s.` });
+  }
+
+  const email = String(req.body.email || '').trim().toLowerCase();
+  const password = String(req.body.password || '');
+  const totp = String(req.body.totp || '').trim();
+  const userAgent = req.get('user-agent') || '';
+
+  const emailOk = email === cfg.email;
+  const passOk = verifyPassword(password, cfg.passwordHash, cfg.passwordPlain);
+  if (!emailOk || !passOk) {
+    recordFailedLogin(ip);
+    await appendLoginHistory({ email, role: '', outcome: 'failed_credentials', ip, userAgent });
+    return res.status(401).json({ error: 'Invalid email or password.' });
+  }
+
+  if (cfg.totpRequired && !verifyTotp(totp, cfg.totpSecret)) {
+    recordFailedLogin(ip);
+    await appendLoginHistory({ email, role: cfg.role, outcome: 'failed_2fa', ip, userAgent });
+    return res.status(401).json({ error: 'Valid 6-digit authenticator code required.' });
+  }
+
+  clearLoginThrottle(ip);
+  const token = signSessionToken({ email: cfg.email, role: cfg.role }, cfg.sessionSecret);
+  const isHttps = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https';
+  res.cookie(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: isHttps ? 'none' : 'lax',
+    secure: isHttps,
+    path: '/',
+    maxAge: 8 * 60 * 60 * 1000
+  });
+
+  await appendLoginHistory({ email: cfg.email, role: cfg.role, outcome: 'success', ip, userAgent });
+  await appendAuditLog({ actor: cfg.email, role: cfg.role, action: 'admin.login', target: 'session', detail: 'Signed in to Admin Command Centre', ip });
+  return res.json({ authenticated: true, user: { email: cfg.email, role: cfg.role } });
+});
+
+app.post('/api/admin/auth/logout', async (req, res) => {
+  const cfg = getAuthConfig();
+  const user = getAuthenticatedUser(req);
+  if (user && cfg.configured) {
+    await revokeSessionToken(user.token, cfg.sessionSecret);
+    await appendLoginHistory({ email: user.email, role: user.role, outcome: 'logout', ip: req.ip, userAgent: req.get('user-agent') || '' });
+    await appendAuditLog({ actor: user.email, role: user.role, action: 'admin.logout', target: 'session', detail: 'Signed out', ip: req.ip });
+  }
+  const isHttps = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https';
+  res.clearCookie(SESSION_COOKIE, {
+    path: '/',
+    sameSite: isHttps ? 'none' : 'lax',
+    secure: isHttps
+  });
+  return res.json({ authenticated: false });
+});
+
+// ========================
+// PROTECTED ADMIN APIs
+// ========================
+app.get('/api/admin/overview', requireAdminAuth, async (_req, res) => {
+  const [submissions, timer, marketConfig, logs] = await Promise.all([
+    listSubmissions(),
+    readJson(path.join(DATA_DIR, 'launch-timer.json'), { launch_date: '', launch_time: '20:00', status: 'idle' }),
+    readJson(path.join(DATA_DIR, 'market-dashboard.json'), { enabled: true, mint_address: '', admin_wallet_address: '' }),
+    listAuditLogs(12)
+  ]);
+
+  let marketSnapshot = null;
+  try {
+    marketSnapshot = (await fetchLiveMarketSnapshot()).data;
+  } catch {
+    marketSnapshot = {
+      enabled: Boolean(marketConfig.enabled),
+      mint: marketConfig.mint_address || '',
+      wallet: marketConfig.admin_wallet_address || 'Not configured',
+      status: 'Data feed temporarily unavailable'
+    };
+  }
+
+  const counts = {
+    total: submissions.length,
+    registrations: submissions.filter(s => s.category === 'community').length,
+    contacts: submissions.filter(s => s.category === 'contact').length,
+    supportTotal: submissions.filter(s => s.category === 'support').length,
+    openTickets: submissions.filter(s => s.status !== 'resolved').length,
+    pending: submissions.filter(s => s.status === 'pending').length,
+    inProgress: submissions.filter(s => s.status === 'in_progress').length,
+    resolved: submissions.filter(s => s.status === 'resolved').length
+  };
+
+  res.json({
+    counts,
+    timer,
+    market: marketSnapshot,
+    recentActivity: logs
+  });
+});
+
+app.get('/api/admin/submissions', requireAdminAuth, async (req, res) => {
+  const category = typeof req.query.category === 'string' ? req.query.category : '';
+  const status = typeof req.query.status === 'string' ? req.query.status : '';
+  const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
+
+  let items = await listSubmissions();
+  if (['community', 'contact', 'support'].includes(category)) {
+    items = items.filter(i => i.category === category);
+  }
+  if (['pending', 'in_progress', 'resolved'].includes(status)) {
+    items = items.filter(i => i.status === status);
+  }
+  if (q) {
+    items = items.filter(i =>
+      [i.name, i.email, i.cityOrTown, i.interest, i.subject, i.message].some(v =>
+        String(v || '').toLowerCase().includes(q)
+      )
+    );
+  }
+  res.json({ items });
+});
+
+app.patch('/api/admin/submissions/:id', requireAdminAuth, requireRole(['super_admin', 'moderator']), async (req, res) => {
+  const id = String(req.params.id || '');
+  const nextStatus = req.body.status;
+  const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 1500) : '';
+  const reply = typeof req.body.reply === 'string' ? req.body.reply.trim().slice(0, 2000) : '';
+
+  if (nextStatus && !['pending', 'in_progress', 'resolved'].includes(nextStatus)) {
+    return res.status(400).json({ error: 'Invalid status value.' });
+  }
+  if (!nextStatus && !note && !reply) {
+    return res.status(400).json({ error: 'Provide a status update, internal note, or admin reply.' });
+  }
+
+  const actor = req.adminUser.email;
+  const updated = await updateSubmission(id, item => {
+    const now = new Date().toISOString();
+    if (nextStatus && nextStatus !== item.status) {
+      item.history.unshift({
+        action: 'status_changed',
+        actor,
+        detail: `${item.status} → ${nextStatus}`,
+        at: now
+      });
+      item.status = nextStatus;
+    }
+    if (note) {
+      item.notes.unshift({ id: crypto.randomUUID(), actor, text: note, at: now });
+      item.history.unshift({ action: 'note_added', actor, detail: note.slice(0, 120), at: now });
+    }
+    if (reply) {
+      item.replies.unshift({ id: crypto.randomUUID(), actor, text: reply, at: now });
+      item.history.unshift({ action: 'reply_logged', actor, detail: reply.slice(0, 120), at: now });
+    }
+    return item;
+  });
+
+  if (!updated) return res.status(404).json({ error: 'Record not found.' });
+
+  await appendAuditLog({
+    actor,
+    role: req.adminUser.role,
+    action: 'submission.updated',
+    target: id,
+    detail: [nextStatus ? `status=${nextStatus}` : '', note ? 'note' : '', reply ? 'reply' : ''].filter(Boolean).join(', '),
+    ip: req.ip
+  });
+  return res.json({ item: updated });
+});
+
+app.get('/api/admin/export', requireAdminAuth, requireRole(['super_admin', 'moderator']), async (req, res) => {
+  const format = req.query.format === 'json' ? 'json' : 'csv';
+  const category = typeof req.query.category === 'string' ? req.query.category : '';
+  let items = await listSubmissions();
+  if (['community', 'contact', 'support'].includes(category)) {
+    items = items.filter(i => i.category === category);
+  }
+
+  await appendAuditLog({
+    actor: req.adminUser.email,
+    role: req.adminUser.role,
+    action: 'records.exported',
+    target: category || 'all',
+    detail: `Exported ${items.length} records as ${format.toUpperCase()}`,
+    ip: req.ip
+  });
+
+  if (format === 'json') {
+    res.setHeader('Content-Disposition', 'attachment; filename="zubeen-records.json"');
+    return res.json({ exportedAt: new Date().toISOString(), count: items.length, items });
+  }
+
+  const headers = ['ID', 'Category', 'Status', 'Name', 'Email', 'City/Town', 'Interest', 'Subject', 'Message', 'Created At'];
+  const rows = [headers.map(escapeCsvCell).join(',')];
+  for (const item of items) {
+    rows.push(
+      [item.id, item.category, item.status, item.name, item.email, item.cityOrTown, item.interest, item.subject, item.message, item.createdAt]
+        .map(escapeCsvCell)
+        .join(',')
+    );
+  }
+  res.setHeader('Content-Disposition', 'attachment; filename="zubeen-records.csv"');
+  return res.type('text/csv').send(rows.join('\n'));
+});
+
+app.post('/api/admin/launch-timer', requireAdminAuth, requireRole(['super_admin', 'moderator']), async (req, res) => {
+  const status = String(req.body.status || 'idle');
+  if (!['idle', 'running', 'stopped'].includes(status)) {
+    return res.status(400).json({ error: 'Invalid timer status.' });
+  }
+  const launchDate = status === 'idle' && req.body.reset ? '' : String(req.body.launch_date || '').trim().slice(0, 10);
+  const launchTimeRaw = String(req.body.launch_time || '20:00').trim();
+  const timeMatch = launchTimeRaw.match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+  if (status === 'running' && (!/^\d{4}-\d{2}-\d{2}$/.test(launchDate) || !timeMatch)) {
+    return res.status(400).json({ error: 'Running timer requires a valid YYYY-MM-DD date and HH:MM 24-hour time.' });
+  }
+  const launchTime = timeMatch ? `${timeMatch[1].padStart(2, '0')}:${timeMatch[2]}` : '20:00';
+  const next = {
+    launch_date: launchDate,
+    launch_time: launchTime,
+    status
+  };
+  await writeJsonAtomic(path.join(DATA_DIR, 'launch-timer.json'), next);
+  await appendAuditLog({
+    actor: req.adminUser.email,
+    role: req.adminUser.role,
+    action: 'launch_timer.updated',
+    target: '_data/launch-timer.json',
+    detail: `status=${status}, date=${launchDate || 'none'}, time=${launchTime} IST`,
+    ip: req.ip
+  });
+  return res.json({ timer: next });
+});
+
+app.post('/api/admin/market-config', requireAdminAuth, requireRole(['super_admin']), async (req, res) => {
+  const enabled = Boolean(req.body.enabled);
+  const mint = String(req.body.mint_address || '').trim();
+  const wallet = String(req.body.admin_wallet_address || '').trim();
+
+  if (mint && !BASE58_RE.test(mint)) {
+    return res.status(400).json({ error: 'Token mint address must be a valid public Solana Base58 address (32–44 characters). Never enter a private key.' });
+  }
+  if (wallet && !BASE58_RE.test(wallet)) {
+    return res.status(400).json({ error: 'Admin wallet address must be a valid public Solana Base58 address (32–44 characters). Never enter a private key or seed phrase.' });
+  }
+
+  const next = {
+    enabled,
+    mint_address: mint,
+    admin_wallet_address: wallet
+  };
+  await writeJsonAtomic(path.join(DATA_DIR, 'market-dashboard.json'), next);
+  marketCache = { key: '', expiresAt: 0, payload: null };
+
+  await appendAuditLog({
+    actor: req.adminUser.email,
+    role: req.adminUser.role,
+    action: 'market_config.updated',
+    target: '_data/market-dashboard.json',
+    detail: `enabled=${enabled}, mint=${mint ? mint.slice(0, 8) + '…' : 'empty'}, wallet=${wallet ? wallet.slice(0, 8) + '…' : 'empty'}`,
+    ip: req.ip
+  });
+
+  let marketSnapshot = null;
+  try {
+    marketSnapshot = (await fetchLiveMarketSnapshot()).data;
+  } catch {
+    marketSnapshot = { status: 'Data feed temporarily unavailable' };
+  }
+  return res.json({ config: next, market: marketSnapshot });
+});
+
+app.get('/api/admin/website', requireAdminAuth, async (_req, res) => {
+  const [homepage, announcements, gallery, faq] = await Promise.all([
+    readJson(path.join(DATA_DIR, 'homepage.json'), {}),
+    readJson(path.join(DATA_DIR, 'announcements.json'), { items: [] }),
+    readJson(path.join(DATA_DIR, 'gallery.json'), { items: [] }),
+    readJson(path.join(DATA_DIR, 'faq.json'), { items: [] })
+  ]);
+  res.json({ homepage, announcements, gallery, faq });
+});
+
+function isSafeHttpOrRelativeUrl(val) {
+  const str = String(val || '').trim();
+  if (!str) return true;
+  if (str.startsWith('/') && !str.startsWith('//')) return true;
+  try {
+    const u = new URL(str);
+    return u.protocol === 'https:' || u.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+app.put('/api/admin/website', requireAdminAuth, requireRole(['super_admin', 'moderator']), async (req, res) => {
+  const section = String(req.body.section || '');
+  const allowed = {
+    homepage: 'homepage.json',
+    announcements: 'announcements.json',
+    gallery: 'gallery.json',
+    faq: 'faq.json'
+  };
+  if (!allowed[section] || !req.body.data || typeof req.body.data !== 'object') {
+    return res.status(400).json({ error: 'Invalid website content section or payload.' });
+  }
+  if (section === 'homepage') {
+    for (const urlField of ['instagram', 'facebook', 'x_url', 'hero_image']) {
+      if (!isSafeHttpOrRelativeUrl(req.body.data[urlField])) {
+        return res.status(400).json({ error: `Invalid or unsafe URL in field: ${urlField}` });
+      }
+    }
+  } else {
+    if (!Array.isArray(req.body.data.items)) {
+      return res.status(400).json({ error: 'Collection data must include an items array.' });
+    }
+    for (const entry of req.body.data.items) {
+      if (!entry || typeof entry !== 'object') {
+        return res.status(400).json({ error: 'Each collection item must be an object.' });
+      }
+      if ('image' in entry && !isSafeHttpOrRelativeUrl(entry.image)) {
+        return res.status(400).json({ error: 'Invalid or unsafe image URL in collection item.' });
+      }
+    }
+  }
+  await writeJsonAtomic(path.join(DATA_DIR, allowed[section]), req.body.data);
+  await appendAuditLog({
+    actor: req.adminUser.email,
+    role: req.adminUser.role,
+    action: 'website_content.updated',
+    target: `_data/${allowed[section]}`,
+    detail: `Updated ${section} content`,
+    ip: req.ip
+  });
+  return res.json({ ok: true, section, data: req.body.data });
+});
+
+app.get('/api/admin/security', requireAdminAuth, async (_req, res) => {
+  const cfg = getAuthConfig();
+  const [auditLogs, loginHistory] = await Promise.all([
+    listAuditLogs(100),
+    listLoginHistory(100)
+  ]);
+  res.json({
+    security: {
+      passwordHashMode: cfg.passwordHash ? 'scrypt' : 'env_plaintext',
+      twoFactorEnabled: cfg.totpRequired,
+      sessionSigning: 'HMAC-SHA256 HttpOnly Cookie (8h expiry)',
+      rbacActive: true,
+      currentRole: _req.adminUser.role,
+      githubOAuthConfigured: Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET)
+    },
+    auditLogs,
+    loginHistory
+  });
+});
+
+app.get('/api/admin/backup', requireAdminAuth, requireRole(['super_admin']), async (req, res) => {
+  const bundle = await exportFullBackup(DATA_DIR);
+  await appendAuditLog({
+    actor: req.adminUser.email,
+    role: req.adminUser.role,
+    action: 'database.backup_downloaded',
+    target: 'full_bundle',
+    detail: `Exported ${bundle.submissions.length} submissions and 6 CMS data files`,
+    ip: req.ip
+  });
+  res.setHeader('Content-Disposition', `attachment; filename="zubeen-backup-${new Date().toISOString().slice(0, 10)}.json"`);
+  return res.json(bundle);
+});
+
+app.post('/api/admin/restore', requireAdminAuth, requireRole(['super_admin']), async (req, res) => {
+  const bundle = req.body;
+  if (!bundle || typeof bundle !== 'object' || !Array.isArray(bundle.submissions)) {
+    return res.status(400).json({ error: 'Invalid backup bundle format.' });
+  }
+  const validSubs = bundle.submissions.every(s =>
+    s && typeof s === 'object' &&
+    typeof s.id === 'string' &&
+    ['community', 'contact', 'support'].includes(s.category) &&
+    ['pending', 'in_progress', 'resolved'].includes(s.status) &&
+    typeof s.email === 'string'
+  );
+  if (!validSubs) {
+    return res.status(400).json({ error: 'Backup submissions contain invalid record entries.' });
+  }
+  await restoreSubmissionsAndSettings(bundle);
+  if (bundle.cmsData && typeof bundle.cmsData === 'object') {
+    for (const file of ['homepage.json', 'announcements.json', 'gallery.json', 'faq.json', 'launch-timer.json', 'market-dashboard.json']) {
+      if (bundle.cmsData[file] && typeof bundle.cmsData[file] === 'object' && !Array.isArray(bundle.cmsData[file])) {
+        await writeJsonAtomic(path.join(DATA_DIR, file), bundle.cmsData[file]);
+      }
+    }
+  }
+  await appendAuditLog({
+    actor: req.adminUser.email,
+    role: req.adminUser.role,
+    action: 'database.restored',
+    target: 'full_bundle',
+    detail: `Restored ${bundle.submissions.length} submissions`,
+    ip: req.ip
+  });
+  return res.json({ ok: true, restoredSubmissions: bundle.submissions.length });
+});
+
+app.get('/api/admin/settings', requireAdminAuth, async (req, res) => {
+  const cfg = getAuthConfig();
+  const [settings, solanaCheck, dexCheck] = await Promise.all([
+    getAdminSettings(),
+    fetch(process.env.SOLANA_RPC_URL || 'https://api.mainnet-beta.solana.com', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'getHealth' }),
+      signal: AbortSignal.timeout(4000)
+    }).then(r => r.ok).catch(() => false),
+    fetch('https://api.dexscreener.com/token-pairs/v1/solana/So11111111111111111111111111111111111111112', {
+      signal: AbortSignal.timeout(4000)
+    }).then(r => r.ok).catch(() => false)
+  ]);
+
+  res.json({
+    profile: { email: req.adminUser.email, role: req.adminUser.role },
+    settings,
+    connections: {
+      persistentDiskStore: true,
+      hostedDatabase: false,
+      adminAuthentication: cfg.configured,
+      twoFactorTotp: cfg.totpRequired,
+      githubOAuth: Boolean(process.env.GITHUB_CLIENT_ID && process.env.GITHUB_CLIENT_SECRET),
+      solanaRpc: solanaCheck,
+      dexScreenerApi: dexCheck,
+      outboundEmailSmtp: Boolean(process.env.SMTP_HOST)
+    }
+  });
+});
+
+app.put('/api/admin/settings', requireAdminAuth, requireRole(['super_admin', 'moderator']), async (req, res) => {
+  const saved = await saveAdminSettings(req.body || {});
+  await appendAuditLog({
+    actor: req.adminUser.email,
+    role: req.adminUser.role,
+    action: 'settings.updated',
+    target: 'private_data/admin-settings.json',
+    detail: `Updated profile/notification preferences`,
+    ip: req.ip
+  });
+  res.json({ settings: saved });
+});
+
+// Serve Admin Command Centre & Decap CMS explicitly without stale caching or redirect issues
+app.get(['/admin', '/admin/', '/admin/index.html'], (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(path.join(__dirname, 'admin', 'index.html'));
+});
+
+app.get('/admin/cms.html', (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.sendFile(path.join(__dirname, 'admin', 'cms.html'));
+});
+
 // Serve static assets from the project root
 app.use(express.static(__dirname, {
   extensions: ['html'],
   setHeaders: (res, filePath) => {
-    if (filePath.endsWith('.css') || filePath.endsWith('.js')) {
+    if (filePath.includes(`${path.sep}admin${path.sep}`)) {
+      res.setHeader('Cache-Control', 'no-store');
+    } else if (filePath.endsWith('.css') || filePath.endsWith('.js')) {
       res.setHeader('Cache-Control', 'public, max-age=3600');
     }
   }
 }));
 
-// Form validation and honeypot filtering for support escalation
-app.post('/', (req, res) => {
+// Persistent form endpoint for customer support escalation
+app.post('/', async (req, res) => {
   if (req.body['support-bot-field']) {
     return res.status(200).json({ ok: true });
   }
@@ -243,20 +944,23 @@ app.post('/', (req, res) => {
   if (!name || !EMAIL_RE.test(email) || !issue) {
     return res.status(400).json({ error: 'Please provide your name, a valid email address, and your issue.' });
   }
-  submissions.push({
-    form: 'zubeen-support',
-    data: { name, email, issue },
-    receivedAt: new Date().toISOString()
+  await createSubmission({
+    category: 'support',
+    formName: 'zubeen-support',
+    name,
+    email,
+    subject: 'Support Escalation',
+    message: issue
   });
   return res.status(200).json({ ok: true });
 });
 
-// Form validation and honeypot filtering for community registration & contact forms
-app.post('/thank-you.html', (req, res) => {
+// Persistent form endpoint for community registration & contact forms
+app.post('/thank-you.html', async (req, res) => {
   if (req.body['bot-field'] || req.body['registration-bot-field']) {
     return res.redirect(303, '/thank-you.html');
   }
-  const formName = String(req.body['form-name'] || 'contact');
+  const formName = String(req.body['form-name'] || 'zubeen-contact');
   const name = String(req.body.name || '').trim().slice(0, 80);
   const email = String(req.body.email || '').trim().slice(0, 160);
   if (!name || !EMAIL_RE.test(email)) {
@@ -270,21 +974,28 @@ app.post('/thank-you.html', (req, res) => {
   if (formName === 'zubeen-contact' && (!subject || !message)) {
     return res.status(400).send('Please include both a subject and message.');
   }
-  submissions.push({
-    form: formName,
-    data: {
-      name,
-      email,
-      city_or_town: String(req.body.city_or_town || '').trim().slice(0, 100),
-      interest: String(req.body.interest || '').trim().slice(0, 120),
-      subject,
-      message
-    },
-    receivedAt: new Date().toISOString()
+
+  await createSubmission({
+    category: formName === 'zubeen-community-registration' ? 'community' : 'contact',
+    formName,
+    name,
+    email,
+    cityOrTown: String(req.body.city_or_town || '').trim().slice(0, 100),
+    interest: String(req.body.interest || '').trim().slice(0, 120),
+    subject,
+    message,
+    consent: Boolean(req.body.consent)
   });
   return res.redirect(303, '/thank-you.html');
 });
 
-app.listen(PORT, HOST, () => {
-  console.log(`ZUBEEN (ZG) server listening on http://${HOST}:${PORT}`);
-});
+ensurePrivateStore()
+  .then(() => {
+    app.listen(PORT, HOST, () => {
+      console.log(`ZUBEEN (ZG) server listening on http://${HOST}:${PORT}`);
+    });
+  })
+  .catch(err => {
+    console.error('Failed to initialize private data store:', err);
+    process.exit(1);
+  });

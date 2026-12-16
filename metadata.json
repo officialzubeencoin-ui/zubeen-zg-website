@@ -1,5 +1,8 @@
 {
   "name": "ZUBEEN (ZG) — A Legacy That Lives Through Community",
   "description": "ZUBEEN (ZG) is an independent, unofficial fan community tribute inspired by Assamese culture. Read project updates, FAQs and community information.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

@@ -1,0 +1,8 @@
+{
+  "adminDisplayName": "ZUBEEN Administrator",
+  "notifyRegistrations": true,
+  "notifyContact": true,
+  "notifySupport": true,
+  "digestFrequency": "daily",
+  "updatedAt": null
+}

@@ -1,0 +1,74 @@
+[
+  {
+    "id": "feb09e7d-27fd-410c-b7d5-98cb048f8066",
+    "email": "officialzubeencoin@gmail.com",
+    "role": "super_admin",
+    "outcome": "failed_2fa",
+    "ip": "2409:408a:8ec5:9660:e8a8:6eff:fefb:d31d",
+    "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+    "at": "2026-12-16T19:34:29.050Z"
+  },
+  {
+    "id": "0bb2e59e-fa94-4241-8f30-d9ba5aad4c46",
+    "email": "officialzubeencoin@gmail.com",
+    "role": "super_admin",
+    "outcome": "failed_2fa",
+    "ip": "2409:408a:8ec5:9660:e8a8:6eff:fefb:d31d",
+    "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+    "at": "2026-12-16T19:34:19.220Z"
+  },
+  {
+    "id": "47e4b522-c38d-4052-8da3-cdaeadbaee04",
+    "email": "officialzubeencoin@gmail.com",
+    "role": "super_admin",
+    "outcome": "failed_2fa",
+    "ip": "2409:408a:8ec5:9660:e8a8:6eff:fefb:d31d",
+    "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+    "at": "2026-12-16T19:34:02.412Z"
+  },
+  {
+    "id": "994d3878-bd52-4c4f-8c72-c06962a0c003",
+    "email": "officialzubeencoin@gmail.com",
+    "role": "super_admin",
+    "outcome": "failed_2fa",
+    "ip": "2409:408a:8ec5:9660:e8a8:6eff:fefb:d31d",
+    "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+    "at": "2026-12-16T19:33:55.297Z"
+  },
+  {
+    "id": "ba4b6316-c038-4706-9c19-af2f380c1018",
+    "email": "",
+    "role": "",
+    "outcome": "failed_credentials",
+    "ip": "2409:408a:8ec5:9660:e8a8:6eff:fefb:d31d",
+    "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+    "at": "2026-12-16T19:32:56.410Z"
+  },
+  {
+    "id": "c1670de3-ef00-4b6d-af87-414e4d929d9e",
+    "email": "",
+    "role": "",
+    "outcome": "failed_credentials",
+    "ip": "2409:408a:8ec5:9660:e8a8:6eff:fefb:d31d",
+    "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+    "at": "2026-12-16T19:32:24.374Z"
+  },
+  {
+    "id": "e3fd597c-be73-4d3a-b335-b5500cea0882",
+    "email": "",
+    "role": "",
+    "outcome": "failed_credentials",
+    "ip": "2409:408a:8ec5:9660:e8a8:6eff:fefb:d31d",
+    "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+    "at": "2026-12-16T19:32:17.706Z"
+  },
+  {
+    "id": "e116aa4d-9933-45f8-a334-5d2c8667de49",
+    "email": "",
+    "role": "",
+    "outcome": "failed_credentials",
+    "ip": "2409:408a:8ec5:9660:e8a8:6eff:fefb:d31d",
+    "userAgent": "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36",
+    "at": "2026-12-16T19:32:03.500Z"
+  }
+]
