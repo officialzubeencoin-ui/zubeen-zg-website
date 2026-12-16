@@ -68,3 +68,14 @@ a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,s
 @keyframes watermark-float{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-16px) rotate(-1deg)}}
 @keyframes logo-pulse{0%,100%{opacity:1}50%{opacity:.55}}
 @media(prefers-reduced-motion:reduce){.hero,.hero h1,.hero>small,.hero>p,.hero>.btn,.watermark,.logo span{animation:none!important}.reveal{opacity:1;transform:none;transition:none}.btn,.social a,.contact-submit,.grid article,.announcement-card,.gallery-item{transition:none}}
+
+
+/* Visible CSS-only motion accents */
+.hero::before{content:"";position:absolute;z-index:1;width:clamp(220px,42vw,560px);height:clamp(220px,42vw,560px);right:-10%;top:8%;border-radius:50%;pointer-events:none;background:radial-gradient(circle,rgba(205,211,221,.19) 0%,rgba(120,130,145,.08) 38%,transparent 70%);filter:blur(8px);animation:zg-orb-drift 8s ease-in-out infinite alternate}
+.hero::after{content:"";position:absolute;z-index:1;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,transparent,#d7dbe2,transparent);transform-origin:left;animation:zg-line-sweep 5s ease-in-out infinite}
+.hero h1{animation:hero-title-in 1.15s cubic-bezier(.2,.75,.25,1) both, zg-title-glow 4s ease-in-out 1.2s infinite alternate}
+.watermark{will-change:transform;opacity:.12}
+@keyframes zg-orb-drift{0%{transform:translate3d(0,0,0) scale(.88);opacity:.55}100%{transform:translate3d(-34px,24px,0) scale(1.12);opacity:1}}
+@keyframes zg-line-sweep{0%,100%{transform:scaleX(.18);opacity:.25}50%{transform:scaleX(1);opacity:.9}}
+@keyframes zg-title-glow{from{text-shadow:0 0 0 rgba(220,225,235,0)}to{text-shadow:0 0 22px rgba(220,225,235,.16)}}
+@media(prefers-reduced-motion:reduce){.hero::before,.hero::after,.hero h1{animation:none!important}}
