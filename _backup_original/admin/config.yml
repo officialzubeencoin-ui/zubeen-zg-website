@@ -1,0 +1,93 @@
+backend:
+  name: github
+  repo: officialzubeencoin-ui/zubeen-zg-website
+  branch: main
+media_folder: "images/uploads"
+public_folder: "/images/uploads"
+collections:
+  - name: "pages"
+    label: "Website Pages"
+    files:
+      - name: "homepage"
+        label: "Homepage content"
+        file: "_data/homepage.json"
+        format: "json"
+        fields:
+          - {label: "Tagline", name: "tagline", widget: "string"}
+          - {label: "About text", name: "about", widget: "text"}
+          - {label: "Roadmap stage 1", name: "roadmap1", widget: "string"}
+          - {label: "Roadmap stage 2", name: "roadmap2", widget: "string"}
+          - {label: "Roadmap stage 3", name: "roadmap3", widget: "string"}
+          - {label: "Contact email", name: "email", widget: "string"}
+          - {label: "Announcement text", name: "announcement", widget: "text", required: false}
+          - {label: "Show announcement", name: "show_announcement", widget: "boolean", default: false, required: false}
+          - {label: "Instagram URL", name: "instagram", widget: "string", required: false}
+          - {label: "Facebook URL", name: "facebook", widget: "string", required: false}
+          - {label: "X URL", name: "x_url", widget: "string", required: false}
+          - {label: "Hero image", name: "hero_image", widget: "image", required: false}
+      - name: "announcements"
+        label: "Announcements"
+        file: "_data/announcements.json"
+        format: "json"
+        fields:
+          - label: "Updates"
+            name: "items"
+            widget: "list"
+            summary: "{{fields.title}} — {{fields.date}}"
+            fields:
+              - {label: "Title", name: "title", widget: "string"}
+              - {label: "Date", name: "date", widget: "datetime", date_format: "YYYY-MM-DD", time_format: false, format: "YYYY-MM-DD"}
+              - {label: "Announcement", name: "body", widget: "text"}
+              - {label: "Published", name: "published", widget: "boolean", default: true}
+              - {label: "Image", name: "image", widget: "image", required: false}
+      - name: "gallery"
+        label: "Community Gallery"
+        file: "_data/gallery.json"
+        format: "json"
+        fields:
+          - label: "Gallery images"
+            name: "items"
+            widget: "list"
+            summary: "{{fields.caption}}"
+            fields:
+              - {label: "Caption", name: "caption", widget: "string"}
+              - {label: "Image", name: "image", widget: "image"}
+              - {label: "Alt text", name: "alt", widget: "string"}
+              - {label: "Show on website", name: "published", widget: "boolean", default: true}
+      - name: "faq"
+        label: "Frequently Asked Questions"
+        file: "_data/faq.json"
+        format: "json"
+        fields:
+          - label: "Questions"
+            name: "items"
+            widget: "list"
+            summary: "{{fields.question}}"
+            fields:
+              - {label: "Question", name: "question", widget: "string"}
+              - {label: "Answer", name: "answer", widget: "text"}
+              - {label: "Published", name: "published", widget: "boolean", default: true}
+
+      - name: "launch_timer"
+        label: "Coin Launch Timer"
+        file: "_data/launch-timer.json"
+        format: "json"
+        fields:
+          - {label: "Launch date (IST)", name: "launch_date", widget: "date", format: "YYYY-MM-DD"}
+          - {label: "Launch time (IST, 24-hour)", name: "launch_time", widget: "string", hint: "Use HH:MM, for example 20:30"}
+          - label: "Timer control"
+            name: "status"
+            widget: "select"
+            options:
+              - {label: "Not started / Reset", value: "idle"}
+              - {label: "Start countdown", value: "running"}
+              - {label: "Stop countdown", value: "stopped"}
+
+      - name: "market_dashboard"
+        label: "Live Market Dashboard"
+        file: "_data/market-dashboard.json"
+        format: "json"
+        fields:
+          - {label: "Enable public dashboard", name: "enabled", widget: "boolean", default: true}
+          - {label: "Solana token mint address", name: "mint_address", widget: "string", hint: "Public token mint address only. Do not enter a private key or recovery phrase."}
+          - {label: "Admin wallet public address", name: "admin_wallet_address", widget: "string", hint: "Public Phantom wallet address only. Read-only connection."}

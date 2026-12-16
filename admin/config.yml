@@ -73,7 +73,7 @@ collections:
         file: "_data/launch-timer.json"
         format: "json"
         fields:
-          - {label: "Launch date (IST)", name: "launch_date", widget: "date", format: "YYYY-MM-DD"}
+          - {label: "Launch date (IST)", name: "launch_date", widget: "datetime", date_format: "YYYY-MM-DD", time_format: false, format: "YYYY-MM-DD"}
           - {label: "Launch time (IST, 24-hour)", name: "launch_time", widget: "string", hint: "Use HH:MM, for example 20:30"}
           - label: "Timer control"
             name: "status"

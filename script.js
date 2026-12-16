@@ -1,162 +1,46 @@
-document.getElementById('year').textContent=new Date().getFullYear();
-const menu=document.getElementById('menu');
-const nav=document.getElementById('nav');
-menu.addEventListener('click',()=>{const isOpen=nav.classList.toggle('open');menu.setAttribute('aria-expanded',String(isOpen));menu.setAttribute('aria-label',isOpen?'Close navigation menu':'Open navigation menu');});
-nav.querySelectorAll('a').forEach(a=>a.addEventListener('click',()=>{nav.classList.remove('open');menu.setAttribute('aria-expanded','false');menu.setAttribute('aria-label','Open navigation menu');}));
+const prefersReducedMotion = () =>
+  Boolean(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-// Load homepage content maintained through ZUBEEN Admin.
-fetch('/_data/homepage.json')
-  .then(response => {
-    if (!response.ok) throw new Error('Homepage content could not be loaded');
-    return response.json();
-  })
-  .then(content => {
-    const setText = (id, value) => {
-      const element = document.getElementById(id);
-      if (element && typeof value === 'string') element.textContent = value;
-    };
-    const setLink = (id, value) => {
-      const element = document.getElementById(id);
-      if (element && typeof value === 'string' && value.trim()) element.href = value;
-    };
-    setText('hero-tagline', content.tagline);
-    setText('about-copy', content.about);
-    setText('roadmap1', content.roadmap1);
-    setText('roadmap2', content.roadmap2);
-    setText('roadmap3', content.roadmap3);
-    const email = document.getElementById('contact-email');
-    if (email && typeof content.email === 'string') {
-      email.href = 'mailto:' + content.email;
-      email.textContent = 'Email · ' + content.email;
-    }
-    setLink('instagram-link', content.instagram);
-    setLink('facebook-link', content.facebook);
-    setLink('x-link', content.x_url);
-    const announcement = document.getElementById('announcement');
-    if (announcement && content.show_announcement && content.announcement) {
-      announcement.textContent = content.announcement;
-      announcement.hidden = false;
-    }
-    const heroImage = document.getElementById('hero-image');
-    if (heroImage && typeof content.hero_image === 'string' && content.hero_image.trim()) {
-      heroImage.src = content.hero_image;
-      heroImage.hidden = false;
-    }
-  })
-  .catch(error => console.warn('Using built-in homepage content:', error));
+const yearEl = document.getElementById('year');
+if (yearEl) yearEl.textContent = new Date().getFullYear();
 
+const menu = document.getElementById('menu');
+const nav = document.getElementById('nav');
+if (menu && nav) {
+  const closeNav = () => {
+    nav.classList.remove('open');
+    menu.setAttribute('aria-expanded', 'false');
+    menu.setAttribute('aria-label', 'Open navigation menu');
+  };
 
-// Load published community announcements from the CMS-managed JSON file.
-fetch('/_data/announcements.json')
-  .then(response => {
-    if (!response.ok) throw new Error('Announcements could not be loaded');
-    return response.json();
-  })
-  .then(data => {
-    const container = document.getElementById('announcements-list');
-    if (!container) return;
-    const items = Array.isArray(data.items) ? data.items.filter(item => item && item.published) : [];
-    if (!items.length) {
-      container.innerHTML = '<p class="empty-updates">No announcements have been published yet.</p>';
-      return;
-    }
-    container.replaceChildren();
-    items.sort((a,b) => (b.date || '').localeCompare(a.date || ''));
-    items.forEach(item => {
-      const article = document.createElement('article');
-      article.className = 'announcement-card';
-      const heading = document.createElement('h3');
-      heading.textContent = item.title || 'Community update';
-      const date = document.createElement('time');
-      date.textContent = item.date || '';
-      if (item.date) date.dateTime = item.date;
-      const body = document.createElement('p');
-      body.textContent = item.body || '';
-      article.append(heading,date,body);
-      if (item.image) {
-        const img = document.createElement('img');
-        img.src = item.image;
-        img.alt = '';
-        img.loading = 'lazy';
-        article.append(img);
-      }
-      container.append(article);
-    });
-  })
-  .catch(error => console.warn('Announcements unavailable:', error));
-
-
-// Load approved community gallery images from the CMS-managed JSON file.
-fetch('/_data/gallery.json')
-  .then(response => {
-    if (!response.ok) throw new Error('Gallery could not be loaded');
-    return response.json();
-  })
-  .then(data => {
-    const container = document.getElementById('gallery-list');
-    if (!container) return;
-    const items = Array.isArray(data.items) ? data.items.filter(item => item && item.published && item.image) : [];
-    if (!items.length) {
-      container.innerHTML = '<p class="empty-gallery">No gallery images have been published yet.</p>';
-      return;
-    }
-    container.replaceChildren();
-    items.forEach(item => {
-      const figure = document.createElement('figure');
-      figure.className = 'gallery-item';
-      const img = document.createElement('img');
-      img.src = item.image;
-      img.alt = item.alt || item.caption || 'ZUBEEN community gallery image';
-      img.loading = 'lazy';
-      const caption = document.createElement('figcaption');
-      caption.textContent = item.caption || '';
-      figure.append(img, caption);
-      container.append(figure);
-    });
-  })
-  .catch(error => console.warn('Gallery unavailable:', error));
-
-
-// Load published frequently asked questions maintained through ZUBEEN Admin.
-fetch('/_data/faq.json')
-  .then(response => {
-    if (!response.ok) throw new Error('FAQ could not be loaded');
-    return response.json();
-  })
-  .then(data => {
-    const container = document.getElementById('faq-list');
-    if (!container) return;
-    const items = Array.isArray(data.items) ? data.items.filter(item => item && item.published && item.question && item.answer) : [];
-    if (!items.length) {
-      container.innerHTML = '<p class="empty-faq">No questions have been published yet.</p>';
-      return;
-    }
-    container.replaceChildren();
-    items.forEach(item => {
-      const details = document.createElement('details');
-      details.className = 'faq-item';
-      const summary = document.createElement('summary');
-      summary.textContent = item.question;
-      const answer = document.createElement('p');
-      answer.textContent = item.answer;
-      details.append(summary, answer);
-      container.append(details);
-    });
-  })
-  .catch(error => console.warn('FAQ unavailable:', error));
-
-
-// Progressive scroll reveal. Content remains visible if observers are unavailable.
-(() => {
-  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const targets = document.querySelectorAll('main section:not(.hero), main aside, footer');
-  if (reduceMotion || !('IntersectionObserver' in window)) return;
-  targets.forEach((element, index) => {
-    element.classList.add('reveal');
-    if (index % 4 === 1) element.classList.add('reveal-delay-1');
-    if (index % 4 === 2) element.classList.add('reveal-delay-2');
-    if (index % 4 === 3) element.classList.add('reveal-delay-3');
+  menu.addEventListener('click', event => {
+    event.stopPropagation();
+    const isOpen = nav.classList.toggle('open');
+    menu.setAttribute('aria-expanded', String(isOpen));
+    menu.setAttribute('aria-label', isOpen ? 'Close navigation menu' : 'Open navigation menu');
   });
+
+  nav.querySelectorAll('a').forEach(a => a.addEventListener('click', closeNav));
+
+  document.addEventListener('click', event => {
+    if (nav.classList.contains('open') && !nav.contains(event.target) && !menu.contains(event.target)) {
+      closeNav();
+    }
+  });
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && nav.classList.contains('open')) {
+      closeNav();
+      menu.focus();
+    }
+  });
+}
+
+// Helper for progressive scroll reveal on dynamic or static elements.
+const observeReveals = (() => {
+  if (prefersReducedMotion() || !('IntersectionObserver' in window)) {
+    return () => {};
+  }
   const observer = new IntersectionObserver(entries => {
     entries.forEach(entry => {
       if (entry.isIntersecting) {
@@ -164,125 +48,589 @@ fetch('/_data/faq.json')
         observer.unobserve(entry.target);
       }
     });
-  }, { threshold: 0.12, rootMargin: '0px 0px -35px 0px' });
-  targets.forEach(element => observer.observe(element));
+  }, { threshold: 0.01, rootMargin: '0px 0px 40px 0px' });
+
+  return elements => {
+    elements.forEach((element, index) => {
+      if (!element || element.classList.contains('is-visible')) return;
+      element.classList.add('reveal');
+      const delay = index % 4;
+      if (delay === 1) element.classList.add('reveal-delay-1');
+      if (delay === 2) element.classList.add('reveal-delay-2');
+      if (delay === 3) element.classList.add('reveal-delay-3');
+      observer.observe(element);
+    });
+  };
 })();
 
+// Load homepage content maintained through ZUBEEN Admin.
+if (document.getElementById('hero-tagline')) {
+  fetch('/_data/homepage.json', { cache: 'no-store' })
+    .then(response => {
+      if (!response.ok) throw new Error('Homepage content could not be loaded');
+      return response.json();
+    })
+    .then(content => {
+      const setText = (id, value) => {
+        const element = document.getElementById(id);
+        if (element && typeof value === 'string' && value.trim()) element.textContent = value;
+      };
+      const setLink = (id, value) => {
+        const element = document.getElementById(id);
+        if (element && typeof value === 'string' && value.trim()) element.href = value;
+      };
 
+      const taglineEl = document.getElementById('hero-tagline');
+      if (taglineEl && typeof content.tagline === 'string' && content.tagline.trim()) {
+        if (content.tagline.trim().toLowerCase() === 'a legacy that lives through community.') {
+          taglineEl.innerHTML = 'A Legacy That <em>Lives Through</em> Community.';
+        } else {
+          taglineEl.textContent = content.tagline;
+        }
+      }
 
-// ZUBEEN launch countdown: schedule and control are managed in Admin.
+      setText('about-copy', content.about);
+      setText('roadmap1', content.roadmap1);
+      setText('roadmap2', content.roadmap2);
+      setText('roadmap3', content.roadmap3);
+
+      const email = document.getElementById('contact-email');
+      if (email && typeof content.email === 'string' && content.email.trim()) {
+        email.href = 'mailto:' + content.email;
+        email.textContent = 'Email · ' + content.email;
+      }
+
+      setLink('instagram-link', content.instagram);
+      setLink('facebook-link', content.facebook);
+      setLink('x-link', content.x_url);
+
+      const announcement = document.getElementById('announcement');
+      if (announcement && content.show_announcement && content.announcement) {
+        announcement.textContent = content.announcement;
+        announcement.hidden = false;
+      }
+
+      const heroImage = document.getElementById('hero-image');
+      if (heroImage && typeof content.hero_image === 'string' && content.hero_image.trim()) {
+        heroImage.referrerPolicy = 'no-referrer';
+        heroImage.onerror = () => { heroImage.hidden = true; };
+        heroImage.src = content.hero_image;
+        heroImage.hidden = false;
+      }
+    })
+    .catch(error => console.warn('Using built-in homepage content:', error));
+}
+
+// Load published community announcements from the CMS-managed JSON file.
+if (document.getElementById('announcements-list')) {
+  fetch('/_data/announcements.json', { cache: 'no-store' })
+    .then(response => {
+      if (!response.ok) throw new Error('Announcements could not be loaded');
+      return response.json();
+    })
+    .then(data => {
+      const container = document.getElementById('announcements-list');
+      if (!container) return;
+      const items = Array.isArray(data.items) ? data.items.filter(item => item && item.published) : [];
+      if (!items.length) {
+        container.innerHTML = '<p class="empty-updates">No announcements have been published yet.</p>';
+        return;
+      }
+      container.replaceChildren();
+      items.sort((a, b) => (b.date || '').localeCompare(a.date || ''));
+      const cards = [];
+      items.forEach(item => {
+        const article = document.createElement('article');
+        article.className = 'announcement-card';
+        const heading = document.createElement('h3');
+        heading.textContent = item.title || 'Community update';
+        const date = document.createElement('time');
+        date.textContent = item.date || '';
+        if (item.date) date.dateTime = item.date;
+        const body = document.createElement('p');
+        body.textContent = item.body || '';
+        article.append(heading, date, body);
+        if (item.image) {
+          const img = document.createElement('img');
+          img.src = item.image;
+          img.alt = item.title ? item.title + ' illustration' : 'Community update image';
+          img.loading = 'lazy';
+          img.referrerPolicy = 'no-referrer';
+          img.onerror = () => img.remove();
+          article.append(img);
+        }
+        container.append(article);
+        cards.push(article);
+      });
+      observeReveals(cards);
+    })
+    .catch(error => console.warn('Announcements unavailable:', error));
+}
+
+// Load approved community gallery images from the CMS-managed JSON file.
+if (document.getElementById('gallery-list')) {
+  fetch('/_data/gallery.json', { cache: 'no-store' })
+    .then(response => {
+      if (!response.ok) throw new Error('Gallery could not be loaded');
+      return response.json();
+    })
+    .then(data => {
+      const container = document.getElementById('gallery-list');
+      if (!container) return;
+      const items = Array.isArray(data.items) ? data.items.filter(item => item && item.published && item.image) : [];
+      if (!items.length) {
+        container.innerHTML = '<p class="empty-gallery">No gallery images have been published yet.</p>';
+        return;
+      }
+      container.replaceChildren();
+      const figures = [];
+      items.forEach(item => {
+        const figure = document.createElement('figure');
+        figure.className = 'gallery-item';
+        const img = document.createElement('img');
+        img.src = item.image;
+        img.alt = item.alt || item.caption || 'ZUBEEN community gallery image';
+        img.loading = 'lazy';
+        img.referrerPolicy = 'no-referrer';
+        img.onerror = () => figure.remove();
+        const caption = document.createElement('figcaption');
+        caption.textContent = item.caption || '';
+        figure.append(img, caption);
+        container.append(figure);
+        figures.push(figure);
+      });
+      observeReveals(figures);
+    })
+    .catch(error => console.warn('Gallery unavailable:', error));
+}
+
+// Load published frequently asked questions maintained through ZUBEEN Admin.
+if (document.getElementById('faq-list')) {
+  fetch('/_data/faq.json', { cache: 'no-store' })
+    .then(response => {
+      if (!response.ok) throw new Error('FAQ could not be loaded');
+      return response.json();
+    })
+    .then(data => {
+      const container = document.getElementById('faq-list');
+      if (!container) return;
+      const items = Array.isArray(data.items) ? data.items.filter(item => item && item.published && item.question && item.answer) : [];
+      if (!items.length) {
+        container.innerHTML = '<p class="empty-faq">No questions have been published yet.</p>';
+        return;
+      }
+      container.replaceChildren();
+      const rows = [];
+      items.forEach(item => {
+        const details = document.createElement('details');
+        details.className = 'faq-item';
+        const summary = document.createElement('summary');
+        summary.textContent = item.question;
+        const answer = document.createElement('p');
+        answer.textContent = item.answer;
+        details.append(summary, answer);
+        container.append(details);
+        rows.push(details);
+      });
+      observeReveals(rows);
+    })
+    .catch(error => console.warn('FAQ unavailable:', error));
+}
+
+// Progressive scroll reveal for page sections and cards (never hides tall legal prose containers).
 (() => {
-  const ids = ['days','hours','minutes','seconds'];
+  const sections = Array.from(document.querySelectorAll('main section:not(.hero), main .notice-wrapper, footer'))
+    .filter(el => !el.querySelector('.legal-prose'));
+  const cards = Array.from(document.querySelectorAll('.grid article, .timeline p, .market-grid article, .countdown > div'));
+  const legalBlocks = Array.from(document.querySelectorAll('.legal-prose h2, .legal-prose p'));
+  observeReveals(sections);
+  observeReveals(cards);
+  observeReveals(legalBlocks);
+})();
+
+// ZUBEEN launch countdown: schedule and control are managed in Admin, with digit tick animation.
+(() => {
+  const ids = ['days', 'hours', 'minutes', 'seconds'];
   const nodes = Object.fromEntries(ids.map(id => [id, document.getElementById('timer-' + id)]));
   const caption = document.querySelector('.timer-caption');
   const statusText = document.getElementById('timer-status');
   if (!caption || !statusText || !nodes.days) return;
-  const show = (ms) => {
-    const total = Math.max(0, Math.floor(ms / 1000));
-    const values = {days:Math.floor(total/86400),hours:Math.floor(total%86400/3600),minutes:Math.floor(total%3600/60),seconds:total%60};
-    ids.forEach(id => nodes[id].textContent = String(values[id]).padStart(2,'0'));
+
+  const animateDigit = node => {
+    if (prefersReducedMotion()) return;
+    node.classList.remove('is-ticking');
+    void node.offsetWidth;
+    node.classList.add('is-ticking');
   };
-  const soon = (message) => { caption.textContent = 'TIMER WILL START SOON'; statusText.textContent = message; show(0); };
-  fetch('/_data/launch-timer.json')
-    .then(response => { if (!response.ok) throw new Error('Timer settings unavailable'); return response.json(); })
+
+  const show = (ms, animate = true) => {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const values = {
+      days: Math.floor(total / 86400),
+      hours: Math.floor((total % 86400) / 3600),
+      minutes: Math.floor((total % 3600) / 60),
+      seconds: total % 60
+    };
+    ids.forEach(id => {
+      const formatted = String(values[id]).padStart(2, '0');
+      if (nodes[id].textContent !== formatted) {
+        nodes[id].textContent = formatted;
+        if (animate) animateDigit(nodes[id]);
+      }
+    });
+  };
+
+  const soon = message => {
+    caption.textContent = 'TIMER WILL START SOON';
+    statusText.textContent = message;
+    show(0, false);
+  };
+
+  fetch('/_data/launch-timer.json', { cache: 'no-store' })
+    .then(response => {
+      if (!response.ok) throw new Error('Timer settings unavailable');
+      return response.json();
+    })
     .then(settings => {
       if (settings.status !== 'running') {
         soon(settings.status === 'stopped' ? 'Countdown stopped by the administrator.' : 'The launch countdown has not started.');
         return;
       }
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(settings.launch_date || '') || !/^([01]\d|2[0-3]):[0-5]\d$/.test(settings.launch_time || '')) {
-        soon('The administrator must set a valid launch date and time.'); return;
+      const dateStr = String(settings.launch_date || '').trim().slice(0, 10);
+      const timeMatch = String(settings.launch_time || '').trim().match(/^([01]?\d|2[0-3]):([0-5]\d)$/);
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr) || !timeMatch) {
+        soon('The administrator must set a valid launch date and time.');
+        return;
       }
-      const target = new Date(settings.launch_date + 'T' + settings.launch_time + ':00+05:30').getTime();
-      if (!Number.isFinite(target)) { soon('Launch date and time are not configured correctly.'); return; }
+      const timeStr = timeMatch[1].padStart(2, '0') + ':' + timeMatch[2];
+      const target = new Date(dateStr + 'T' + timeStr + ':00+05:30').getTime();
+      if (!Number.isFinite(target)) {
+        soon('Launch date and time are not configured correctly.');
+        return;
+      }
       caption.textContent = 'TIME UNTIL ZUBEEN (ZG) LAUNCH';
-      const tick = () => {
+      const tick = (animate = true) => {
         const remaining = target - Date.now();
-        if (remaining <= 0) { show(0); caption.textContent = 'LAUNCH TIME REACHED'; statusText.textContent = 'The scheduled countdown has ended. Check official project updates for launch status.'; return false; }
-        show(remaining); statusText.textContent = 'Scheduled launch: ' + new Intl.DateTimeFormat('en-IN',{dateStyle:'long',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(target) + ' IST'; return true;
+        if (remaining <= 0) {
+          show(0, animate);
+          caption.textContent = 'LAUNCH TIME REACHED';
+          statusText.textContent = 'The scheduled countdown has ended. Check official project updates for launch status.';
+          return false;
+        }
+        show(remaining, animate);
+        statusText.textContent = 'Scheduled launch: ' + new Intl.DateTimeFormat('en-IN', {
+          dateStyle: 'long',
+          timeStyle: 'short',
+          timeZone: 'Asia/Kolkata'
+        }).format(target) + ' IST';
+        return true;
       };
-      if (tick()) { const interval = window.setInterval(() => { if (!tick()) window.clearInterval(interval); },1000); }
+      if (tick(false)) {
+        const interval = window.setInterval(() => {
+          if (!tick(true)) window.clearInterval(interval);
+        }, 1000);
+      }
     })
     .catch(() => soon('Launch countdown settings are not available yet.'));
 })();
 
-
-// Read-only ZUBEEN market dashboard: public Solana RPC + public DEX market data.
+// Read-only ZUBEEN market dashboard: uses backend /api/market-data proxy with direct public RPC/DexScreener fallback.
 (() => {
   const el = id => document.getElementById(id);
-  const fields = ['supply','holdings','sells','price','cap','status','wallet-address','updated'];
   if (!el('market-status')) return;
-  const put = (id,value) => { const node=el('market-'+id); if(node) node.textContent=value; };
-  const unavailable = message => { put('status',message); put('updated','Live figures will appear when valid public token and wallet details are configured.'); };
-  const number = value => Number(value).toLocaleString('en-US',{maximumFractionDigits:6});
-  const rpc = async (method,params) => {
-    const response=await fetch('https://api.mainnet-beta.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
-    if(!response.ok) throw new Error('Solana RPC request failed');
-    const body=await response.json(); if(body.error) throw new Error(body.error.message||'Solana RPC error'); return body.result;
+  const put = (id, value) => {
+    const node = el('market-' + id);
+    if (!node || node.textContent === value) return;
+    node.textContent = value;
+    if (!prefersReducedMotion()) {
+      node.classList.remove('is-updating');
+      void node.offsetWidth;
+      node.classList.add('is-updating');
+    }
   };
-  fetch('/_data/market-dashboard.json').then(r=>{if(!r.ok)throw new Error('Admin settings unavailable');return r.json();}).then(async settings=>{
-    if(!settings.enabled){unavailable('Dashboard disabled by admin');return;}
-    const mint=(settings.mint_address||'').trim(); const wallet=(settings.admin_wallet_address||'').trim();
-    put('wallet-address',wallet||'Not configured');
-    if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)){unavailable('Awaiting valid token mint');return;}
-    if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)){unavailable('Token mint set; admin wallet not configured');return;}
-    put('status','Loading public blockchain data…');
-    try {
-      const [supplyResult,accountsResult,pairsResponse]=await Promise.all([
-        rpc('getTokenSupply',[mint]),
-        rpc('getTokenAccountsByOwner',[wallet,{mint},{encoding:'jsonParsed'}]),
-        fetch('https://api.dexscreener.com/token-pairs/v1/solana/'+encodeURIComponent(mint)).then(r=>{if(!r.ok)throw new Error('Market feed unavailable');return r.json();})
-      ]);
-      const supply=supplyResult.value; put('supply',number(supply.uiAmountString||0)+' tokens');
-      const holding=(accountsResult.value||[]).reduce((sum,item)=>sum+Number(item.account.data.parsed.info.tokenAmount.uiAmountString||0),0);
-      put('holdings',number(holding)+' tokens');
-      const pairs=Array.isArray(pairsResponse)?pairsResponse.filter(p=>p.chainId==='solana'):[];
-      pairs.sort((a,b)=>(Number(b.liquidity?.usd)||0)-(Number(a.liquidity?.usd)||0));
-      if(pairs.length){const pair=pairs[0];put('price',pair.priceUsd?'$'+Number(pair.priceUsd).toPrecision(8):'Not available');put('sells',pair.txns?.h24?.sells!=null?number(pair.txns.h24.sells):'Not available');put('cap',pair.marketCap!=null?'$'+number(pair.marketCap):pair.fdv!=null?'$'+number(pair.fdv)+' FDV':'Not available');put('status','Live market feed connected');}
-      else {put('price','No active market');put('sells','No active market');put('cap','Not available');put('status','Token found; no active DEX pair');}
-      put('updated','Last checked: '+new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST');
-    } catch(error) { put('status','Data feed temporarily unavailable');put('updated','Could not load current figures. Please try again later.'); }
-  }).catch(()=>unavailable('Admin market settings unavailable'));
+  const unavailable = message => {
+    put('status', message);
+    put('updated', 'Live figures will appear when valid public token and wallet details are configured.');
+  };
+  const number = value => Number(value).toLocaleString('en-US', { maximumFractionDigits: 6 });
+
+  const applyMarketPayload = payload => {
+    put('wallet-address', payload.wallet || 'Not configured');
+    if (payload.supply != null) put('supply', payload.supply);
+    if (payload.holdings != null) put('holdings', payload.holdings);
+    if (payload.sells != null) put('sells', payload.sells);
+    if (payload.price != null) put('price', payload.price);
+    if (payload.cap != null) put('cap', payload.cap);
+    if (payload.status) put('status', payload.status);
+    if (payload.updated) put('updated', payload.updated);
+  };
+
+  const rpc = async (method, params) => {
+    const response = await fetch('https://api.mainnet-beta.solana.com', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })
+    });
+    if (!response.ok) throw new Error('Solana RPC request failed');
+    const body = await response.json();
+    if (body.error) throw new Error(body.error.message || 'Solana RPC error');
+    return body.result;
+  };
+
+  const loadDirect = () =>
+    fetch('/_data/market-dashboard.json', { cache: 'no-store' })
+      .then(r => {
+        if (!r.ok) throw new Error('Admin settings unavailable');
+        return r.json();
+      })
+      .then(async settings => {
+        if (!settings.enabled) {
+          unavailable('Dashboard disabled by admin');
+          return;
+        }
+        const mint = (settings.mint_address || '').trim();
+        const wallet = (settings.admin_wallet_address || '').trim();
+        put('wallet-address', wallet || 'Not configured');
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)) {
+          unavailable('Awaiting valid token mint');
+          return;
+        }
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)) {
+          unavailable('Token mint set; admin wallet not configured');
+          return;
+        }
+        put('status', 'Loading public blockchain data…');
+        try {
+          const [supplyResult, accountsResult, pairsResponse] = await Promise.all([
+            rpc('getTokenSupply', [mint]),
+            rpc('getTokenAccountsByOwner', [wallet, { mint }, { encoding: 'jsonParsed' }]),
+            fetch('https://api.dexscreener.com/token-pairs/v1/solana/' + encodeURIComponent(mint)).then(r => {
+              if (!r.ok) throw new Error('Market feed unavailable');
+              return r.json();
+            })
+          ]);
+          const supply = supplyResult.value;
+          put('supply', number(supply.uiAmountString || 0) + ' tokens');
+          const holding = (accountsResult.value || []).reduce(
+            (sum, item) => sum + Number(item.account.data.parsed.info.tokenAmount.uiAmountString || 0),
+            0
+          );
+          put('holdings', number(holding) + ' tokens');
+          const pairs = Array.isArray(pairsResponse) ? pairsResponse.filter(p => p.chainId === 'solana') : [];
+          pairs.sort((a, b) => (Number(b.liquidity?.usd) || 0) - (Number(a.liquidity?.usd) || 0));
+          if (pairs.length) {
+            const pair = pairs[0];
+            put('price', pair.priceUsd ? '$' + Number(pair.priceUsd).toPrecision(8) : 'Not available');
+            put('sells', pair.txns?.h24?.sells != null ? number(pair.txns.h24.sells) : 'Not available');
+            put(
+              'cap',
+              pair.marketCap != null
+                ? '$' + number(pair.marketCap)
+                : pair.fdv != null
+                  ? '$' + number(pair.fdv) + ' FDV'
+                  : 'Not available'
+            );
+            put('status', 'Live market feed connected');
+          } else {
+            put('price', 'No active market');
+            put('sells', 'No active market');
+            put('cap', 'Not available');
+            put('status', 'Token found; no active DEX pair');
+          }
+          put('updated', 'Last checked: ' + new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) + ' IST');
+        } catch (error) {
+          put('status', 'Data feed temporarily unavailable');
+          put('updated', 'Could not load current figures. Please try again later.');
+        }
+      })
+      .catch(() => unavailable('Admin market settings unavailable'));
+
+  fetch('/api/market-data', { cache: 'no-store' })
+    .then(r => {
+      if (!r.ok) throw new Error('Proxy unavailable');
+      return r.json();
+    })
+    .then(applyMarketPayload)
+    .catch(loadDirect);
 })();
 
+// Prevent duplicate accidental submissions on Contact & Community Registration forms, and reset on bfcache Back navigation.
+document.querySelectorAll('form.contact-form').forEach(form => {
+  const submitBtn = form.querySelector('button[type="submit"]');
+  if (submitBtn && !submitBtn.dataset.originalText) {
+    submitBtn.dataset.originalText = submitBtn.textContent;
+  }
+  form.addEventListener('submit', () => {
+    if (submitBtn && form.checkValidity()) {
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Submitting…';
+    }
+  });
+});
 
-// ZUBEEN customer support chat: FAQ-based instant replies with Netlify admin tickets.
+window.addEventListener('pageshow', () => {
+  document.querySelectorAll('form.contact-form button[type="submit"]').forEach(btn => {
+    btn.disabled = false;
+    if (btn.dataset.originalText) btn.textContent = btn.dataset.originalText;
+  });
+});
+
+// ZUBEEN customer support chat: FAQ-based instant replies with smooth open/close animation and admin tickets.
 (() => {
-  const launcher=document.getElementById('chat-launcher');
-  const panel=document.getElementById('chat-panel');
-  const close=document.getElementById('chat-close');
-  const messages=document.getElementById('chat-messages');
-  const chatForm=document.getElementById('chat-form');
-  const input=document.getElementById('chat-input');
-  const escalation=document.getElementById('chat-escalation');
-  const ticketForm=document.getElementById('support-ticket-form');
-  if(!launcher||!panel||!messages||!chatForm||!ticketForm)return;
-  const openChat=()=>{panel.hidden=false;launcher.setAttribute('aria-expanded','true');input.focus();};
-  const closeChat=()=>{panel.hidden=true;launcher.setAttribute('aria-expanded','false');launcher.focus();};
-  launcher.addEventListener('click',()=>panel.hidden?openChat():closeChat());
-  close.addEventListener('click',closeChat);
-  const addMessage=(text,who)=>{const bubble=document.createElement('div');bubble.className='chat-bubble '+who;bubble.textContent=text;messages.append(bubble);messages.scrollTop=messages.scrollHeight;};
-  const showEscalation=(issue)=>{escalation.hidden=false;const box=document.getElementById('support-issue');if(box&&!box.value)box.value=issue;escalation.scrollIntoView({block:'nearest',behavior:'smooth'});};
-  const answer=(raw)=>{
-    const q=raw.toLowerCase();
-    if(/\b(hello|hi|hey|good morning|good evening)\b/.test(q))return 'Hello! I can help with project information, launch status, the website, community registration and contact details.';
-    if(/\b(launch|launch date|when.*launch|token.*available|buy|purchase)\b/.test(q))return 'ZUBEEN (ZG) is currently listed as pre-launch. No confirmed token mint address or official launch date is published here. Please rely only on verified announcements; this bot cannot confirm a launch or arrange purchases.';
-    if(/\b(price|market price|value|sell|trading|chart)\b/.test(q))return 'The market dashboard displays verified public data only when a token mint and active market are available. No price or profit is guaranteed. If the dashboard appears incorrect, I can send a report to the admin.';
-    if(/\b(wallet|phantom|sol|solana|connect)\b/.test(q))return 'The project is intended for Solana. Never share your wallet recovery phrase or private key. The team will never need them. For a wallet or transaction problem, please send a support ticket to the admin.';
-    if(/\b(register|registration|join|community form)\b/.test(q))return 'Use the Join the Community section on the website. It is a free community-interest form, not a token purchase, investment or wallet-registration form.';
-    if(/\b(official|affiliated|zubeen garg|permission|rights)\b/.test(q))return 'ZUBEEN (ZG) is an independent, unofficial fan tribute. It is not affiliated with, endorsed by or authorized by Zubeen Garg, his family, estate or representatives.';
-    if(/\b(contact|email|admin|team|social)\b/.test(q))return 'You can use the Contact section on the website. If your issue needs personal attention, use the Send to admin form below and include an email address for a reply.';
-    if(/\b(website|blank|not loading|error|bug|broken|problem|issue|not working)\b/.test(q))return 'I can’t diagnose that reliably from chat alone. Please send the details using the admin support form below, including what page you were using and what happened.';
+  const launcher = document.getElementById('chat-launcher');
+  const panel = document.getElementById('chat-panel');
+  const close = document.getElementById('chat-close');
+  const messages = document.getElementById('chat-messages');
+  const chatForm = document.getElementById('chat-form');
+  const input = document.getElementById('chat-input');
+  const escalation = document.getElementById('chat-escalation');
+  const ticketForm = document.getElementById('support-ticket-form');
+  if (!launcher || !panel || !close || !messages || !chatForm || !ticketForm) return;
+
+  let closeTimer = null;
+
+  const openChat = () => {
+    if (closeTimer) {
+      window.clearTimeout(closeTimer);
+      closeTimer = null;
+    }
+    panel.hidden = false;
+    launcher.setAttribute('aria-expanded', 'true');
+    if (prefersReducedMotion()) {
+      panel.classList.add('is-open');
+      input.focus();
+      return;
+    }
+    window.requestAnimationFrame(() => {
+      panel.classList.add('is-open');
+      input.focus();
+    });
+  };
+
+  const closeChat = () => {
+    launcher.setAttribute('aria-expanded', 'false');
+    panel.classList.remove('is-open');
+    if (prefersReducedMotion()) {
+      panel.hidden = true;
+      launcher.focus();
+      return;
+    }
+    closeTimer = window.setTimeout(() => {
+      if (!panel.classList.contains('is-open')) {
+        panel.hidden = true;
+      }
+      closeTimer = null;
+    }, 260);
+    launcher.focus();
+  };
+
+  launcher.addEventListener('click', () => (panel.hidden || !panel.classList.contains('is-open') ? openChat() : closeChat()));
+  close.addEventListener('click', closeChat);
+
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !panel.hidden) {
+      closeChat();
+    }
+  });
+
+  const addMessage = (text, who) => {
+    const bubble = document.createElement('div');
+    bubble.className = 'chat-bubble ' + who;
+    bubble.textContent = text;
+    messages.append(bubble);
+    messages.scrollTop = messages.scrollHeight;
+  };
+
+  const showEscalation = issue => {
+    escalation.hidden = false;
+    const box = document.getElementById('support-issue');
+    if (box && !box.value) box.value = issue;
+    escalation.scrollIntoView({ block: 'nearest', behavior: prefersReducedMotion() ? 'auto' : 'smooth' });
+  };
+
+  const answer = raw => {
+    const q = raw.toLowerCase();
+    if (/\b(hello|hi|hey|good morning|good evening)\b/.test(q)) {
+      return 'Hello! I can help with project information, launch status, the website, community registration and contact details.';
+    }
+    if (/\b(launch|launch date|when.*launch|token.*available|buy|purchase)\b/.test(q)) {
+      return 'ZUBEEN (ZG) is currently listed as pre-launch. No confirmed token mint address or official launch date is published here. Please rely only on verified announcements; this bot cannot confirm a launch or arrange purchases.';
+    }
+    if (/\b(price|market price|value|sell|trading|chart)\b/.test(q)) {
+      return 'The market dashboard displays verified public data only when a token mint and active market are available. No price or profit is guaranteed. If the dashboard appears incorrect, I can send a report to the admin.';
+    }
+    if (/\b(wallet|phantom|sol|solana|connect)\b/.test(q)) {
+      return 'The project is intended for Solana. Never share your wallet recovery phrase or private key. The team will never need them. For a wallet or transaction problem, please send a support ticket to the admin.';
+    }
+    if (/\b(register|registration|join|community form)\b/.test(q)) {
+      return 'Use the Join the Community section on the website. It is a free community-interest form, not a token purchase, investment or wallet-registration form.';
+    }
+    if (/\b(official|affiliated|zubeen garg|permission|rights)\b/.test(q)) {
+      return 'ZUBEEN (ZG) is an independent, unofficial fan tribute. It is not affiliated with, endorsed by or authorized by Zubeen Garg, his family, estate or representatives.';
+    }
+    if (/\b(contact|email|admin|team|social)\b/.test(q)) {
+      return 'You can use the Contact section on the website. If your issue needs personal attention, use the Send to admin form below and include an email address for a reply.';
+    }
+    if (/\b(website|blank|not loading|error|bug|broken|problem|issue|not working)\b/.test(q)) {
+      return 'I can’t diagnose that reliably from chat alone. Please send the details using the admin support form below, including what page you were using and what happened.';
+    }
     return null;
   };
-  const send=(text)=>{const trimmed=text.trim();if(!trimmed)return;addMessage(trimmed,'user');const reply=answer(trimmed);if(reply){addMessage(reply,'bot');if(/\b(wallet|phantom|transaction|bug|broken|not working|error)\b/i.test(trimmed))showEscalation(trimmed);}else{addMessage('I’m not confident I can solve this automatically. I can forward your question to the admin team. Please complete the support form below.','bot');showEscalation(trimmed);}};
-  chatForm.addEventListener('submit',event=>{event.preventDefault();const value=input.value;input.value='';send(value);});
-  document.querySelectorAll('[data-chat-question]').forEach(button=>button.addEventListener('click',()=>send(button.getAttribute('data-chat-question')||'')));
-  ticketForm.addEventListener('submit',async event=>{
-    event.preventDefault();const status=document.getElementById('support-form-status');const submit=ticketForm.querySelector('button[type="submit"]');
-    if(!ticketForm.reportValidity())return;submit.disabled=true;submit.textContent='Sending…';status.textContent='Sending your support request…';
-    try{const data=new URLSearchParams(new FormData(ticketForm));const response=await fetch('/',{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded'},body:data.toString()});if(!response.ok)throw new Error('Submission failed');status.textContent='Your support request has been submitted. The admin team can review it in Netlify Forms.';ticketForm.reset();addMessage('Your support request was submitted to the admin inbox. Please keep an eye on your email for a reply.','bot');}
-    catch(error){status.textContent='Could not submit right now. Please use the Contact section to send your message.';}
-    finally{submit.disabled=false;submit.textContent='Send to admin';}
+
+  const send = text => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    addMessage(trimmed, 'user');
+    const reply = answer(trimmed);
+    if (reply) {
+      addMessage(reply, 'bot');
+      if (/\b(wallet|phantom|transaction|bug|broken|not working|error)\b/i.test(trimmed)) {
+        showEscalation(trimmed);
+      }
+    } else {
+      addMessage(
+        'I’m not confident I can solve this automatically. I can forward your question to the admin team. Please complete the support form below.',
+        'bot'
+      );
+      showEscalation(trimmed);
+    }
+  };
+
+  chatForm.addEventListener('submit', event => {
+    event.preventDefault();
+    const value = input.value;
+    input.value = '';
+    send(value);
+  });
+
+  document.querySelectorAll('[data-chat-question]').forEach(button =>
+    button.addEventListener('click', () => send(button.getAttribute('data-chat-question') || ''))
+  );
+
+  ticketForm.addEventListener('submit', async event => {
+    event.preventDefault();
+    const status = document.getElementById('support-form-status');
+    const submit = ticketForm.querySelector('button[type="submit"]');
+    if (!ticketForm.reportValidity()) return;
+    submit.disabled = true;
+    submit.textContent = 'Sending…';
+    status.textContent = 'Sending your support request…';
+    try {
+      const data = new URLSearchParams(new FormData(ticketForm));
+      const response = await fetch('/', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+        body: data.toString()
+      });
+      if (!response.ok) throw new Error('Submission failed');
+      status.textContent = 'Your support request has been submitted for admin review.';
+      ticketForm.reset();
+      addMessage('Your support request was submitted to the admin inbox. Please keep an eye on your email for a reply.', 'bot');
+    } catch (error) {
+      status.textContent = 'Could not submit right now. Please use the Contact section to send your message.';
+    } finally {
+      submit.disabled = false;
+      submit.textContent = 'Send to admin';
+    }
   });
 })();
