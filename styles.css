@@ -16,3 +16,11 @@
 .gallery-item img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover}
 .gallery-item figcaption{padding:12px 4px 4px;color:#c8ccd2;font-size:13px}
 .empty-gallery{color:#b8bec6}
+
+.contact-form{display:grid;gap:10px;max-width:650px;margin-top:28px}
+.contact-form label{color:#c8ccd2;font-size:13px}
+.contact-form input,.contact-form textarea{width:100%;padding:13px 14px;background:#111317;border:1px solid #414854;color:#f5f6f7;font:inherit;border-radius:0}
+.contact-form input:focus,.contact-form textarea:focus{outline:2px solid #aeb5bf;outline-offset:2px}
+.contact-submit{justify-self:start;margin-top:10px;padding:13px 22px;background:#e8eaed;color:#08090b;border:0;font-weight:700;letter-spacing:1px;cursor:pointer}
+.hidden-field{position:absolute;left:-10000px;width:1px;height:1px;overflow:hidden}
+.contact-form-title{margin-top:42px;font:700 23px Manrope}
