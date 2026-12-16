@@ -40,3 +40,17 @@ collections:
               - {label: "Announcement", name: "body", widget: "text"}
               - {label: "Published", name: "published", widget: "boolean", default: true}
               - {label: "Image", name: "image", widget: "image", required: false}
+      - name: "gallery"
+        label: "Community Gallery"
+        file: "_data/gallery.json"
+        format: "json"
+        fields:
+          - label: "Gallery images"
+            name: "items"
+            widget: "list"
+            summary: "{{fields.caption}}"
+            fields:
+              - {label: "Caption", name: "caption", widget: "string"}
+              - {label: "Image", name: "image", widget: "image"}
+              - {label: "Alt text", name: "alt", widget: "string"}
+              - {label: "Show on website", name: "published", widget: "boolean", default: true}
