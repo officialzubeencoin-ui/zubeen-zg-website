@@ -54,3 +54,16 @@ collections:
               - {label: "Image", name: "image", widget: "image"}
               - {label: "Alt text", name: "alt", widget: "string"}
               - {label: "Show on website", name: "published", widget: "boolean", default: true}
+      - name: "faq"
+        label: "Frequently Asked Questions"
+        file: "_data/faq.json"
+        format: "json"
+        fields:
+          - label: "Questions"
+            name: "items"
+            widget: "list"
+            summary: "{{fields.question}}"
+            fields:
+              - {label: "Question", name: "question", widget: "string"}
+              - {label: "Answer", name: "answer", widget: "text"}
+              - {label: "Published", name: "published", widget: "boolean", default: true}
