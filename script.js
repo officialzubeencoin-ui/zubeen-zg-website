@@ -115,3 +115,32 @@ fetch('/_data/gallery.json')
     });
   })
   .catch(error => console.warn('Gallery unavailable:', error));
+
+
+// Load published frequently asked questions maintained through ZUBEEN Admin.
+fetch('/_data/faq.json')
+  .then(response => {
+    if (!response.ok) throw new Error('FAQ could not be loaded');
+    return response.json();
+  })
+  .then(data => {
+    const container = document.getElementById('faq-list');
+    if (!container) return;
+    const items = Array.isArray(data.items) ? data.items.filter(item => item && item.published && item.question && item.answer) : [];
+    if (!items.length) {
+      container.innerHTML = '<p class="empty-faq">No questions have been published yet.</p>';
+      return;
+    }
+    container.replaceChildren();
+    items.forEach(item => {
+      const details = document.createElement('details');
+      details.className = 'faq-item';
+      const summary = document.createElement('summary');
+      summary.textContent = item.question;
+      const answer = document.createElement('p');
+      answer.textContent = item.answer;
+      details.append(summary, answer);
+      container.append(details);
+    });
+  })
+  .catch(error => console.warn('FAQ unavailable:', error));
