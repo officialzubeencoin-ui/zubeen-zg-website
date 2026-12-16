@@ -45,3 +45,26 @@
 a:focus-visible,button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #e8eaed;outline-offset:3px}
 .registration-form .consent-label a{color:#f5f6f7;text-decoration:underline}
 @media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
+
+
+/* Subtle motion design: cinematic hero, scroll reveals and interactive feedback */
+.hero{isolation:isolate;background-size:180% 180%;animation:hero-gradient 18s ease-in-out infinite alternate}
+.hero h1{position:relative;z-index:2;animation:hero-title-in 1s cubic-bezier(.2,.75,.25,1) both}
+.hero>small,.hero>p,.hero>.btn{position:relative;z-index:2;animation:hero-copy-in .9s ease both}
+.hero>small{animation-delay:.12s}.hero>p{animation-delay:.28s}.hero>.btn{animation-delay:.42s}
+.watermark{animation:watermark-float 9s ease-in-out infinite}
+.logo span{display:inline-block;animation:logo-pulse 3.5s ease-in-out infinite}
+.btn,.social a,.contact-submit{transition:transform .25s ease,border-color .25s ease,background-color .25s ease,box-shadow .25s ease}
+.btn:hover,.social a:hover{transform:translateY(-3px);border-color:#f5f6f7;box-shadow:0 8px 28px #0008}
+.contact-submit:hover{transform:translateY(-2px);background:#fff;box-shadow:0 8px 24px #0007}
+.grid article,.announcement-card,.gallery-item{transition:transform .3s ease,border-color .3s ease,background-color .3s ease}
+.grid article:hover,.announcement-card:hover,.gallery-item:hover{transform:translateY(-5px);border-color:#69717d;background:#151920}
+.reveal{opacity:0;transform:translateY(24px);transition:opacity .7s ease,transform .7s cubic-bezier(.2,.7,.2,1)}
+.reveal.is-visible{opacity:1;transform:translateY(0)}
+.reveal-delay-1{transition-delay:.1s}.reveal-delay-2{transition-delay:.2s}.reveal-delay-3{transition-delay:.3s}
+@keyframes hero-gradient{0%{background-position:0% 40%}100%{background-position:100% 60%}}
+@keyframes hero-title-in{from{opacity:0;transform:translateY(28px);filter:blur(7px)}to{opacity:1;transform:translateY(0);filter:blur(0)}}
+@keyframes hero-copy-in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+@keyframes watermark-float{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-16px) rotate(-1deg)}}
+@keyframes logo-pulse{0%,100%{opacity:1}50%{opacity:.55}}
+@media(prefers-reduced-motion:reduce){.hero,.hero h1,.hero>small,.hero>p,.hero>.btn,.watermark,.logo span{animation:none!important}.reveal{opacity:1;transform:none;transition:none}.btn,.social a,.contact-submit,.grid article,.announcement-card,.gallery-item{transition:none}}
