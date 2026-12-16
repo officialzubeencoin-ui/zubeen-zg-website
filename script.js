@@ -144,3 +144,26 @@ fetch('/_data/faq.json')
     });
   })
   .catch(error => console.warn('FAQ unavailable:', error));
+
+
+// Progressive scroll reveal. Content remains visible if observers are unavailable.
+(() => {
+  const reduceMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const targets = document.querySelectorAll('main section:not(.hero), main aside, footer');
+  if (reduceMotion || !('IntersectionObserver' in window)) return;
+  targets.forEach((element, index) => {
+    element.classList.add('reveal');
+    if (index % 4 === 1) element.classList.add('reveal-delay-1');
+    if (index % 4 === 2) element.classList.add('reveal-delay-2');
+    if (index % 4 === 3) element.classList.add('reveal-delay-3');
+  });
+  const observer = new IntersectionObserver(entries => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting) {
+        entry.target.classList.add('is-visible');
+        observer.unobserve(entry.target);
+      }
+    });
+  }, { threshold: 0.12, rootMargin: '0px 0px -35px 0px' });
+  targets.forEach(element => observer.observe(element));
+})();
