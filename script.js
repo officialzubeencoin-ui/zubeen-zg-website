@@ -205,3 +205,42 @@ fetch('/_data/faq.json')
     })
     .catch(() => soon('Launch countdown settings are not available yet.'));
 })();
+
+
+// Read-only ZUBEEN market dashboard: public Solana RPC + public DEX market data.
+(() => {
+  const el = id => document.getElementById(id);
+  const fields = ['supply','holdings','sells','price','cap','status','wallet-address','updated'];
+  if (!el('market-status')) return;
+  const put = (id,value) => { const node=el('market-'+id); if(node) node.textContent=value; };
+  const unavailable = message => { put('status',message); put('updated','Live figures will appear when valid public token and wallet details are configured.'); };
+  const number = value => Number(value).toLocaleString('en-US',{maximumFractionDigits:6});
+  const rpc = async (method,params) => {
+    const response=await fetch('https://api.mainnet-beta.solana.com',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})});
+    if(!response.ok) throw new Error('Solana RPC request failed');
+    const body=await response.json(); if(body.error) throw new Error(body.error.message||'Solana RPC error'); return body.result;
+  };
+  fetch('/_data/market-dashboard.json').then(r=>{if(!r.ok)throw new Error('Admin settings unavailable');return r.json();}).then(async settings=>{
+    if(!settings.enabled){unavailable('Dashboard disabled by admin');return;}
+    const mint=(settings.mint_address||'').trim(); const wallet=(settings.admin_wallet_address||'').trim();
+    put('wallet-address',wallet||'Not configured');
+    if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(mint)){unavailable('Awaiting valid token mint');return;}
+    if(!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(wallet)){unavailable('Token mint set; admin wallet not configured');return;}
+    put('status','Loading public blockchain data…');
+    try {
+      const [supplyResult,accountsResult,pairsResponse]=await Promise.all([
+        rpc('getTokenSupply',[mint]),
+        rpc('getTokenAccountsByOwner',[wallet,{mint},{encoding:'jsonParsed'}]),
+        fetch('https://api.dexscreener.com/token-pairs/v1/solana/'+encodeURIComponent(mint)).then(r=>{if(!r.ok)throw new Error('Market feed unavailable');return r.json();})
+      ]);
+      const supply=supplyResult.value; put('supply',number(supply.uiAmountString||0)+' tokens');
+      const holding=(accountsResult.value||[]).reduce((sum,item)=>sum+Number(item.account.data.parsed.info.tokenAmount.uiAmountString||0),0);
+      put('holdings',number(holding)+' tokens');
+      const pairs=Array.isArray(pairsResponse)?pairsResponse.filter(p=>p.chainId==='solana'):[];
+      pairs.sort((a,b)=>(Number(b.liquidity?.usd)||0)-(Number(a.liquidity?.usd)||0));
+      if(pairs.length){const pair=pairs[0];put('price',pair.priceUsd?'$'+Number(pair.priceUsd).toPrecision(8):'Not available');put('sells',pair.txns?.h24?.sells!=null?number(pair.txns.h24.sells):'Not available');put('cap',pair.marketCap!=null?'$'+number(pair.marketCap):pair.fdv!=null?'$'+number(pair.fdv)+' FDV':'Not available');put('status','Live market feed connected');}
+      else {put('price','No active market');put('sells','No active market');put('cap','Not available');put('status','Token found; no active DEX pair');}
+      put('updated','Last checked: '+new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+' IST');
+    } catch(error) { put('status','Data feed temporarily unavailable');put('updated','Could not load current figures. Please try again later.'); }
+  }).catch(()=>unavailable('Admin market settings unavailable'));
+})();
