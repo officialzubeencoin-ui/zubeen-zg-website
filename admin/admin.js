@@ -1526,8 +1526,8 @@
       ]),
       el('div', { class: 'kpi-card' }, [
         el('p', { class: 'kpi-label', text: 'Two-Factor Auth (TOTP)' }),
-        el('p', { class: 'kpi-value', text: sec.twoFactorEnabled ? 'ACTIVE' : 'OPTIONAL' }),
-        el('p', { class: 'kpi-sub', text: sec.twoFactorEnabled ? '6-digit RFC 6238 enforced' : 'Set ADMIN_TOTP_SECRET to enable' })
+        el('p', { class: 'kpi-value', text: sec.twoFactorEnabled ? 'ACTIVE' : 'DISABLED' }),
+        el('p', { class: 'kpi-sub', text: sec.twoFactorEnabled ? '6-digit RFC 6238 enforced' : 'Not enforced for admin sign-in' })
       ]),
       el('div', { class: 'kpi-card' }, [
         el('p', { class: 'kpi-label', text: 'RBAC Session Role' }),
@@ -1717,7 +1717,7 @@
       ['Persistent Disk Store (private_data/)', conn.persistentDiskStore, 'Active'],
       ['External Hosted DB (Firebase/Cloud SQL)', conn.hostedDatabase, 'Not configured (declined)'],
       ['Server Admin Authentication', conn.adminAuthentication, 'Configured'],
-      ['Two-Factor Authentication (TOTP)', conn.twoFactorTotp, 'Optional'],
+      ['Two-Factor Authentication (TOTP)', conn.twoFactorTotp, 'Disabled by configuration'],
       ['GitHub OAuth (Decap CMS)', conn.githubOAuth, 'Needs GITHUB_CLIENT_ID/SECRET'],
       ['Solana Mainnet RPC', conn.solanaRpc, 'Unreachable'],
       ['DexScreener API', conn.dexScreenerApi, 'Unreachable'],
