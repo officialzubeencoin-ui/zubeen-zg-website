@@ -1,4 +1,5 @@
 User-agent: *
 Allow: /
 Disallow: /admin/
+Disallow: /zg-command-centre-7f4c91
 Sitemap: https://ais-pre-hiyaa7c6ojc6y6gnla2umm-1043083704855.asia-east1.run.app/sitemap.xml
