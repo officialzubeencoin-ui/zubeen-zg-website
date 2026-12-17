@@ -204,6 +204,37 @@ if (document.getElementById('gallery-list')) {
     .catch(error => console.warn('Gallery unavailable:', error));
 }
 
+// Load published collaborator profiles maintained through ZUBEEN Admin.
+if (document.getElementById('collaborators-list')) {
+  fetch('/_data/collaborators.json', { cache: 'no-store' })
+    .then(response => { if (!response.ok) throw new Error('Collaborator profiles could not be loaded'); return response.json(); })
+    .then(data => {
+      const container = document.getElementById('collaborators-list');
+      if (!container) return;
+      const items = Array.isArray(data.items) ? data.items.filter(item => item && item.published && item.name && item.image) : [];
+      if (!items.length) { container.innerHTML = '<p class="empty-collaborators">Collaborator profiles will appear here when published.</p>'; return; }
+      container.replaceChildren();
+      const cards = [];
+      items.forEach(item => {
+        const card = document.createElement('article'); card.className = 'collaborator-card';
+        const image = document.createElement('img'); image.className = 'collaborator-photo'; image.src = item.image;
+        image.alt = item.name + ' profile photo'; image.loading = 'lazy'; image.referrerPolicy = 'no-referrer';
+        image.onerror = () => card.remove();
+        const content = document.createElement('div'); content.className = 'collaborator-info';
+        const name = document.createElement('h3'); name.textContent = item.name;
+        const role = document.createElement('p'); role.className = 'collaborator-role'; role.textContent = item.role || 'Community Collaborator';
+        content.append(name, role);
+        if (item.bio) { const bio = document.createElement('p'); bio.className = 'collaborator-bio'; bio.textContent = item.bio; content.append(bio); }
+        if (item.profile_url && /^https?:\\/\\//i.test(item.profile_url)) {
+          const link = document.createElement('a'); link.href = item.profile_url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'View profile'; content.append(link);
+        }
+        card.append(image, content); container.append(card); cards.push(card);
+      });
+      observeReveals(cards);
+    })
+    .catch(error => console.warn('Collaborator profiles unavailable:', error));
+}
+
 // Load published frequently asked questions maintained through ZUBEEN Admin.
 if (document.getElementById('faq-list')) {
   fetch('/_data/faq.json', { cache: 'no-store' })
