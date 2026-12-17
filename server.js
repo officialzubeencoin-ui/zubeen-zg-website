@@ -929,11 +929,11 @@ app.get('/api/admin/export', requireAdminAuth, requireRole(['super_admin', 'mode
     return res.json({ exportedAt: new Date().toISOString(), count: items.length, items });
   }
 
-  const headers = ['ID', 'Category', 'Status', 'Name', 'Email', 'City/Town', 'Interest', 'Subject', 'Message', 'Created At'];
+  const headers = ['ID', 'Category', 'Status', 'Name', 'Email', 'City/Town', 'Interest', 'Subject', 'Message', 'Contact Consent', 'Welcome Email Status', 'Welcome Email Sent At', 'Created At'];
   const rows = [headers.map(escapeCsvCell).join(',')];
   for (const item of items) {
     rows.push(
-      [item.id, item.category, item.status, item.name, item.email, item.cityOrTown, item.interest, item.subject, item.message, item.createdAt]
+      [item.id, item.category, item.status, item.name, item.email, item.cityOrTown, item.interest, item.subject, item.message, item.consent ? 'Yes' : 'No', item.welcomeEmailStatus || '', item.welcomeEmailSentAt || '', item.createdAt]
         .map(escapeCsvCell)
         .join(',')
     );
