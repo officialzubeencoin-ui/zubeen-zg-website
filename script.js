@@ -550,28 +550,28 @@ window.addEventListener('pageshow', () => {
 
   const answer = raw => {
     const q = raw.toLowerCase();
-    if (/\\b(hello|hi|hey|good morning|good evening)\\b/.test(q)) {
+    if (/\b(hello|hi|hey|good morning|good evening)\b/.test(q)) {
       return 'Hello! I’m ZUBEEN AI Support. Ask me about the project, community, website, launch information, or a problem you’re experiencing.';
     }
-    if (/\\b(launch|launch date|when.*launch|token.*available|buy|purchase)\\b/.test(q)) {
+    if (/\b(launch|launch date|when.*launch|token.*available|buy|purchase)\b/.test(q)) {
       return 'ZUBEEN (ZG) is currently listed as pre-launch. No confirmed token mint address or official launch date is published here. Please rely only on verified announcements; this assistant cannot arrange purchases.';
     }
-    if (/\\b(price|market price|value|sell|trading|chart)\\b/.test(q)) {
+    if (/\b(price|market price|value|sell|trading|chart)\b/.test(q)) {
       return 'The market dashboard displays public data only when a valid token mint and active market are available. No price or profit is guaranteed. If the dashboard appears incorrect, I can help you send a report to the admin team.';
     }
-    if (/\\b(wallet|phantom|solana|recovery phrase|private key|seed phrase)\\b/.test(q)) {
+    if (/\b(wallet|phantom|solana|recovery phrase|private key|seed phrase)\b/.test(q)) {
       return 'The project is intended for Solana. Never share your wallet recovery phrase or private key with anyone, including support. For a wallet or transaction problem, use the support ticket form below and describe the issue without including secrets.';
     }
-    if (/\\b(register|registration|join|community form)\\b/.test(q)) {
+    if (/\b(register|registration|join|community form)\b/.test(q)) {
       return 'Use the Join the Community section on the website. It is a free community-interest form, not a token purchase, investment, or wallet-registration form.';
     }
-    if (/\\b(official|affiliated|zubeen garg|permission|rights)\\b/.test(q)) {
+    if (/\b(official|affiliated|zubeen garg|permission|rights)\b/.test(q)) {
       return 'ZUBEEN (ZG) is an independent, unofficial fan tribute. It is not affiliated with, endorsed by, sponsored by, or authorized by Zubeen Garg, his family, estate, or representatives.';
     }
-    if (/\\b(contact|email|admin|team|social)\\b/.test(q)) {
+    if (/\b(contact|email|admin|team|social)\b/.test(q)) {
       return 'You can use the Contact section on the website. If your issue needs personal attention, complete the Send to admin form below with an email address for a reply.';
     }
-    if (/\\b(website|blank|not loading|error|bug|broken|problem|issue|not working)\\b/.test(q)) {
+    if (/\b(website|blank|not loading|error|bug|broken|problem|issue|not working)\b/.test(q)) {
       return 'I can help troubleshoot that. Tell me which page you were using, what you expected to happen, and the exact error message. Please do not include passwords, codes, or wallet secrets.';
     }
     return null;
@@ -606,13 +606,13 @@ window.addEventListener('pageshow', () => {
     thinking.remove();
     if (reply) {
       addMessage(reply, 'bot');
-      if (/\\b(wallet|phantom|transaction|bug|broken|not working|error|account|registration)\\b/i.test(trimmed)) showEscalation(trimmed);
+      if (/\b(wallet|phantom|transaction|bug|broken|not working|error|account|registration)\b/i.test(trimmed)) showEscalation(trimmed);
       return;
     }
     const fallback = answer(trimmed);
     if (fallback) {
       addMessage(fallback, 'bot');
-      if (/\\b(wallet|phantom|transaction|bug|broken|not working|error|account|registration)\\b/i.test(trimmed)) showEscalation(trimmed);
+      if (/\b(wallet|phantom|transaction|bug|broken|not working|error|account|registration)\b/i.test(trimmed)) showEscalation(trimmed);
     } else {
       addMessage('I’m unable to resolve this automatically right now. Please send the details to the admin team using the support form below. Include the page and error message, but never include passwords, login codes, or wallet secrets.', 'bot');
       showEscalation(trimmed);
