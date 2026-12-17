@@ -480,13 +480,14 @@
           const timer = await fetchPublicJson('/_data/launch-timer.json', { launch_date: '', launch_time: '20:00', status: 'idle' });
           renderLaunchControl(root, timer);
         } else if (state.activeModule === 'website') {
-          const [homepage, announcements, gallery, faq] = await Promise.all([
+          const [homepage, announcements, gallery, faq, collaborators] = await Promise.all([
             fetchPublicJson('/_data/homepage.json', {}),
             fetchPublicJson('/_data/announcements.json', { items: [] }),
             fetchPublicJson('/_data/gallery.json', { items: [] }),
-            fetchPublicJson('/_data/faq.json', { items: [] })
+            fetchPublicJson('/_data/faq.json', { items: [] }),
+            fetchPublicJson('/_data/collaborators.json', { items: [] })
           ]);
-          state.websiteData = { homepage, announcements, gallery, faq };
+          state.websiteData = { homepage, announcements, gallery, faq, collaborators };
           renderWebsiteManagement(root);
         } else if (state.activeModule === 'security') {
           renderLockedSecurityCentre(root);
@@ -1313,12 +1314,13 @@
 
   // ==================== 6. WEBSITE MANAGEMENT ====================
   function renderWebsiteManagement(root) {
-    const data = state.websiteData || { homepage: {}, announcements: { items: [] }, gallery: { items: [] }, faq: { items: [] } };
+    const data = state.websiteData || { homepage: {}, announcements: { items: [] }, gallery: { items: [] }, faq: { items: [] }, collaborators: { items: [] } };
     const sections = [
       { id: 'homepage', label: 'Homepage & Social Links' },
       { id: 'announcements', label: 'Announcements' },
       { id: 'gallery', label: 'Community Gallery' },
-      { id: 'faq', label: 'FAQ' }
+      { id: 'faq', label: 'FAQ' },
+      { id: 'collaborators', label: 'Collaborators' }
     ];
 
     const decapCard = el('div', { class: 'panel-card' }, [
@@ -1380,6 +1382,16 @@
         { key: 'answer', label: 'Answer', type: 'textarea' },
         { key: 'published', label: 'Published', type: 'checkbox' }
       ], () => ({ question: '', answer: '', published: true }), root));
+    } else if (state.websiteSection === 'collaborators') {
+      editorCard.appendChild(el('p', { class: 'panel-desc', text: 'Add approved collaborators only. Use profile photos you have permission to publish. Entries appear publicly only when Published is enabled.' }));
+      editorCard.appendChild(buildCollectionEditor('collaborators', data.collaborators?.items || [], [
+        { key: 'name', label: 'Full Name', type: 'text' },
+        { key: 'role', label: 'Role / Contribution', type: 'text' },
+        { key: 'image', label: 'Profile Photo URL or Upload Path', type: 'text' },
+        { key: 'bio', label: 'Short Bio', type: 'textarea' },
+        { key: 'profile_url', label: 'Public Profile URL (optional)', type: 'url' },
+        { key: 'published', label: 'Show on public website', type: 'checkbox' }
+      ], () => ({ name: '', role: '', image: '', bio: '', profile_url: '', published: false }), root));
     }
 
     root.replaceChildren(decapCard, editorCard);
