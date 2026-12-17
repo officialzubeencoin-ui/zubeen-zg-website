@@ -1882,8 +1882,16 @@
       } else {
         showLockedShell(status);
       }
-    } catch {
-      showLockedShell({ configured: false, authenticated: false, integrations: {} });
+    } catch (err) {
+      // A temporary status-check failure must never strand the administrator
+      // on the public locked shell. Show the sign-in gate; the server still
+      // enforces credentials and authorization on every protected request.
+      showAuthGate({ configured: true, authenticated: false, totpRequired: false });
+      const errBox = document.getElementById('login-error');
+      if (errBox) {
+        errBox.textContent = 'Could not verify the current session. Please sign in; protected data remains locked until authentication succeeds.';
+        errBox.hidden = false;
+      }
     }
   }
 
