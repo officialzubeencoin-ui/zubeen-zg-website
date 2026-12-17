@@ -1495,3 +1495,20 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .kpi-grid { grid-template-columns: 1fr; }
   .topbar-right .btn-sm { padding-inline: 8px; }
 }
+
+
+@media print {
+  body { background: #fff !important; color: #111 !important; }
+  .sidebar, .topbar, .sidebar-backdrop, .config-banner, .toast-region,
+  .drawer-backdrop, .record-drawer, .confirm-modal, .action-row, .toolbar,
+  .mobile-only { display: none !important; }
+  .app-shell, .workspace, .module-root, .panel-card, .table-wrap {
+    display: block !important; position: static !important; width: 100% !important;
+    max-width: none !important; margin: 0 !important; padding: 0 !important;
+    overflow: visible !important; background: #fff !important; color: #111 !important;
+    box-shadow: none !important; border: 0 !important;
+  }
+  .data-table { width: 100% !important; border-collapse: collapse !important; }
+  .data-table th, .data-table td { color: #111 !important; border: 1px solid #bbb !important; padding: 6px !important; }
+  .panel-title, .panel-desc { color: #111 !important; }
+}

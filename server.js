@@ -929,11 +929,11 @@ app.get('/api/admin/export', requireAdminAuth, requireRole(['super_admin', 'mode
     return res.json({ exportedAt: new Date().toISOString(), count: items.length, items });
   }
 
-  const headers = ['ID', 'Category', 'Status', 'Name', 'Email', 'City/Town', 'Interest', 'Subject', 'Message', 'Created At'];
+  const headers = ['ID', 'Category', 'Status', 'Name', 'Email', 'City/Town', 'Interest', 'Subject', 'Message', 'Contact Consent', 'Welcome Email Status', 'Welcome Email Sent At', 'Created At'];
   const rows = [headers.map(escapeCsvCell).join(',')];
   for (const item of items) {
     rows.push(
-      [item.id, item.category, item.status, item.name, item.email, item.cityOrTown, item.interest, item.subject, item.message, item.createdAt]
+      [item.id, item.category, item.status, item.name, item.email, item.cityOrTown, item.interest, item.subject, item.message, item.consent ? 'Yes' : 'No', item.welcomeEmailStatus || '', item.welcomeEmailSentAt || '', item.createdAt]
         .map(escapeCsvCell)
         .join(',')
     );
@@ -1244,6 +1244,31 @@ app.post('/', async (req, res) => {
 });
 
 // Persistent form endpoint for community registration & contact forms
+async function sendCommunityWelcomeEmail(member) {
+  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+  const from = String(process.env.RESEND_FROM_EMAIL || '').trim();
+  if (!apiKey || !from) return { sent: false, status: 'not_configured' };
+  const safeName = String(member.name || 'Community member').replace(/[<>]/g, '').slice(0, 80);
+  const payload = {
+    from,
+    to: [member.email],
+    subject: 'Welcome to the ZUBEEN community',
+    text: `Hello ${safeName},\n\nWelcome to the ZUBEEN (ZG) community! Thank you for joining our independent, unofficial fan-tribute community inspired by Zubeen Garg and Assamese culture.\n\nWe’ll share community updates and activities with you. You can ask us to stop sending community updates at any time by replying to this email.\n\nA Legacy That Lives Through Community.\nZUBEEN (ZG) Community Team\n\nThis is an independent fan community and is not affiliated with or endorsed by Zubeen Garg, his family, estate or representatives.`
+  };
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(10000)
+    });
+    if (!response.ok) return { sent: false, status: 'failed' };
+    return { sent: true, status: 'sent' };
+  } catch {
+    return { sent: false, status: 'failed' };
+  }
+}
+
 app.post('/thank-you.html', async (req, res) => {
   if (req.body['bot-field'] || req.body['registration-bot-field']) {
     return res.redirect(303, '/thank-you.html');
@@ -1263,17 +1288,28 @@ app.post('/thank-you.html', async (req, res) => {
     return res.status(400).send('Please include both a subject and message.');
   }
 
-  await createSubmission({
-    category: formName === 'zubeen-community-registration' ? 'community' : 'contact',
-    formName,
-    name,
-    email,
-    cityOrTown: String(req.body.city_or_town || '').trim().slice(0, 100),
-    interest: String(req.body.interest || '').trim().slice(0, 120),
-    subject,
-    message,
+  const isCommunityJoin = formName === 'zubeen-community-registration';
+  const cityOrTown = String(req.body.city_or_town || '').trim().slice(0, 100);
+  const interest = String(req.body.interest || '').trim().slice(0, 120);
+  if (isCommunityJoin) {
+    const existing = (await listSubmissions()).find(item =>
+      item.category === 'community' && String(item.email || '').trim().toLowerCase() === email.toLowerCase()
+    );
+    if (existing) return res.redirect(303, '/thank-you.html?join=already');
+  }
+  const saved = await createSubmission({
+    category: isCommunityJoin ? 'community' : 'contact',
+    formName, name, email, cityOrTown, interest, subject, message,
     consent: Boolean(req.body.consent)
   });
+  if (isCommunityJoin && saved) {
+    const mail = await sendCommunityWelcomeEmail({ name, email });
+    await updateSubmission(saved.id, item => ({
+      ...item,
+      welcomeEmailStatus: mail.status,
+      welcomeEmailSentAt: mail.sent ? new Date().toISOString() : null
+    }));
+  }
   return res.redirect(303, '/thank-you.html');
 });
 
