@@ -96,6 +96,8 @@ export function createSubmission(entry) {
       subject: entry.subject || '',
       message: entry.message || '',
       consent: Boolean(entry.consent),
+      welcomeEmailStatus: entry.category === 'community' ? 'pending' : '',
+      welcomeEmailSentAt: null,
       status: 'pending', // 'pending' | 'in_progress' | 'resolved'
       notes: [],
       replies: [],
