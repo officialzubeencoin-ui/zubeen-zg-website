@@ -107,7 +107,7 @@ function getAuthConfig() {
     passwordPlain,
     sessionSecret,
     totpSecret,
-    totpRequired: Boolean(totpSecret),
+    totpRequired: false, // Admin TOTP intentionally disabled; GitHub verified-email authorization remains required.
     role,
     configured
   };
