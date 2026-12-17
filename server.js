@@ -1010,13 +1010,14 @@ app.post('/api/admin/market-config', requireAdminAuth, requireRole(['super_admin
 });
 
 app.get('/api/admin/website', requireAdminAuth, async (_req, res) => {
-  const [homepage, announcements, gallery, faq] = await Promise.all([
+  const [homepage, announcements, gallery, faq, collaborators] = await Promise.all([
     readJson(path.join(DATA_DIR, 'homepage.json'), {}),
     readJson(path.join(DATA_DIR, 'announcements.json'), { items: [] }),
     readJson(path.join(DATA_DIR, 'gallery.json'), { items: [] }),
-    readJson(path.join(DATA_DIR, 'faq.json'), { items: [] })
+    readJson(path.join(DATA_DIR, 'faq.json'), { items: [] }),
+    readJson(path.join(DATA_DIR, 'collaborators.json'), { items: [] })
   ]);
-  res.json({ homepage, announcements, gallery, faq });
+  res.json({ homepage, announcements, gallery, faq, collaborators });
 });
 
 function isSafeHttpOrRelativeUrl(val) {
@@ -1037,7 +1038,8 @@ app.put('/api/admin/website', requireAdminAuth, requireRole(['super_admin', 'mod
     homepage: 'homepage.json',
     announcements: 'announcements.json',
     gallery: 'gallery.json',
-    faq: 'faq.json'
+    faq: 'faq.json',
+    collaborators: 'collaborators.json'
   };
   if ((req.adminUser.role === 'helper' && !['homepage', 'gallery', 'faq', 'announcements'].includes(section)) || !allowed[section] || !req.body.data || typeof req.body.data !== 'object') {
     return res.status(400).json({ error: 'Invalid website content section or payload.' });
@@ -1058,6 +1060,9 @@ app.put('/api/admin/website', requireAdminAuth, requireRole(['super_admin', 'mod
       }
       if ('image' in entry && !isSafeHttpOrRelativeUrl(entry.image)) {
         return res.status(400).json({ error: 'Invalid or unsafe image URL in collection item.' });
+      }
+      if (section === 'collaborators' && (!String(entry.name || '').trim() || String(entry.name).length > 100 || String(entry.bio || '').length > 600 || String(entry.role || '').length > 100 || !isSafeHttpOrRelativeUrl(entry.profile_url))) {
+        return res.status(400).json({ error: 'Each collaborator needs a valid name; profile details or URLs are invalid.' });
       }
     }
   }
