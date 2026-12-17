@@ -590,12 +590,26 @@
     root.replaceChildren(kpis, el('div', { class: 'grid-2' }, [tokenCard, setupCard]));
   }
 
-  function renderLockedSecurityCentre(root) {
+  async function renderLockedSecurityCentre(root) {
+    // Re-check the authoritative server status when opening Security Centre.
+    // A failed initial status request must not leave a configured server looking unconfigured.
+    try {
+      const liveStatus = await api('/api/admin/auth/status');
+      state.integrations = liveStatus.integrations || state.integrations || {};
+      if (liveStatus.configured) {
+        showAuthGate(liveStatus);
+        return;
+      }
+    } catch (err) {
+      // Keep the secure locked view if the server status cannot be verified.
+    }
+
+    const isConfigured = Boolean(state.integrations.adminAuth);
     const statusGrid = el('section', { class: 'kpi-grid' }, [
       el('div', { class: 'kpi-card' }, [
         el('p', { class: 'kpi-label', text: 'Admin Auth Status' }),
-        el('p', { class: 'kpi-value', text: 'NOT SET' }),
-        el('p', { class: 'kpi-sub', text: 'Set ADMIN_EMAIL, PASSWORD_HASH & SESSION_SECRET' })
+        el('p', { class: 'kpi-value', text: isConfigured ? 'CONFIGURED' : 'NOT SET' }),
+        el('p', { class: 'kpi-sub', text: isConfigured ? 'Server credentials detected; administrator sign-in required' : 'Set ADMIN_EMAIL, PASSWORD_HASH & SESSION_SECRET' })
       ]),
       el('div', { class: 'kpi-card' }, [
         el('p', { class: 'kpi-label', text: 'Two-Factor Auth (TOTP)' }),
@@ -604,8 +618,8 @@
       ]),
       el('div', { class: 'kpi-card' }, [
         el('p', { class: 'kpi-label', text: 'Protected Admin APIs' }),
-        el('p', { class: 'kpi-value', text: 'LOCKED' }),
-        el('p', { class: 'kpi-sub', text: 'Returning HTTP 503 with zero data exposure' })
+        el('p', { class: 'kpi-value', text: isConfigured ? 'AUTH REQUIRED' : 'LOCKED' }),
+        el('p', { class: 'kpi-sub', text: isConfigured ? 'Sign in to access protected admin APIs' : 'Returning HTTP 503 with zero data exposure' })
       ]),
       el('div', { class: 'kpi-card' }, [
         el('p', { class: 'kpi-label', text: 'GitHub OAuth (CMS)' }),
@@ -617,14 +631,14 @@
     const envCard = el('div', { class: 'panel-card' }, [
       el('div', { class: 'panel-head' }, [
         el('h2', { class: 'panel-title', text: 'Required Host Environment Variables' }),
-        el('span', { class: 'status-pill status-pending', text: 'Configuration Required' })
+        el('span', { class: `status-pill ${isConfigured ? 'status-ok' : 'status-pending'}`, text: isConfigured ? 'Server Configured' : 'Configuration Required' })
       ]),
-      el('p', { class: 'panel-desc', text: 'Add these variables in your server environment and restart the app to unlock Administrator Sign In:' }),
+      el('p', { class: 'panel-desc', text: isConfigured ? 'Server credentials are present. Return to Administrator Sign In to authenticate.' : 'Add these variables in your server environment and restart the app to unlock Administrator Sign In:' }),
       el('ul', { class: 'env-list' }, [
         el('li', null, [el('code', { text: 'ADMIN_EMAIL' }), ' — Authorized administrator email address']),
         el('li', null, [el('code', { text: 'ADMIN_PASSWORD_HASH' }), ' (or ', el('code', { text: 'ADMIN_PASSWORD' }), ') — Salted scrypt hash (scrypt$salt$hex)']),
         el('li', null, [el('code', { text: 'ADMIN_SESSION_SECRET' }), ' — Random HMAC signing key (16+ characters)']),
-        el('li', null, [el('code', { text: 'ADMIN_TOTP_SECRET' }), ' — Optional Base32 authenticator secret for 2FA'])
+        el('li', null, [el('code', { text: 'ADMIN_TOTP_SECRET' }), ' — Not required; two-factor authentication is disabled'])
       ])
     ]);
 
@@ -633,7 +647,8 @@
       'Audit Logs, Login History & Backup Locked',
       'Audit trails, login IP records, and database backup downloads require active authentication.'
     );
-    root.replaceChildren(statusGrid, envCard, rbacCard, lockedLogs);
+    const signInBtn = el('button', { type: 'button', class: 'btn-gold', text: 'Recheck & Open Administrator Sign In', onClick: async () => { try { const liveStatus = await api('/api/admin/auth/status'); if (liveStatus.configured) showAuthGate(liveStatus); else toast('Admin credentials are not configured on the server.', true); } catch (err) { toast(err.message || 'Could not verify server status.', true); } } });
+    root.replaceChildren(statusGrid, envCard, ...(isConfigured ? [signInBtn] : []), rbacCard, lockedLogs);
   }
 
   function renderLockedSettings(root) {
