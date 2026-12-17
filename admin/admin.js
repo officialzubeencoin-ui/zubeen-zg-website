@@ -1753,6 +1753,26 @@
       }
     });
 
+    document.getElementById('github-totp-submit')?.addEventListener('click', async () => {
+      const button = document.getElementById('github-totp-submit');
+      const errBox = document.getElementById('login-error');
+      button.disabled = true;
+      try {
+        await api('/api/admin/auth/github/complete', {
+          method: 'POST',
+          body: JSON.stringify({ totp: document.getElementById('login-totp').value.trim() })
+        });
+        document.getElementById('login-totp').value = '';
+        const status = await api('/api/admin/auth/status');
+        showAppShell(status);
+      } catch (err) {
+        errBox.textContent = err.message;
+        errBox.hidden = false;
+      } finally {
+        button.disabled = false;
+      }
+    });
+
     document.getElementById('config-banner-btn')?.addEventListener('click', () => selectModule('security'));
 
     document.getElementById('logout-btn')?.addEventListener('click', async () => {
@@ -1770,6 +1790,31 @@
       showAuthGate(status);
       toast('Signed out securely.');
     });
+
+    const githubResult = new URLSearchParams(window.location.search);
+    if (githubResult.get('github') === 'error') {
+      const messages = {
+        not_configured: 'GitHub admin login is not configured on the server.',
+        invalid_state: 'GitHub sign-in expired or failed its security check. Please try again.',
+        oauth_failed: 'GitHub authorization failed. Please try again.',
+        oauth_denied: 'GitHub authorization was cancelled.',
+        identity_check_failed: 'Could not verify the GitHub account. Please try again.',
+        not_authorized: 'This GitHub account does not match the authorized administrator email.'
+      };
+      const errBox = document.getElementById('login-error');
+      if (errBox) { errBox.textContent = messages[githubResult.get('reason')] || 'GitHub sign-in failed.'; errBox.hidden = false; }
+      window.history.replaceState({}, '', '/admin/');
+    } else if (githubResult.get('github') === 'totp') {
+      const totpGroup = document.getElementById('login-totp-group');
+      const totpButton = document.getElementById('github-totp-submit');
+      if (totpGroup) totpGroup.hidden = false;
+      if (totpButton) totpButton.hidden = false;
+      const errBox = document.getElementById('login-error');
+      if (errBox) { errBox.textContent = 'GitHub verified. Enter your 6-digit authenticator code to finish signing in.'; errBox.hidden = false; }
+      window.history.replaceState({}, '', '/admin/');
+    } else if (githubResult.get('github') === 'success') {
+      window.history.replaceState({}, '', '/admin/');
+    }
 
     try {
       const status = await api('/api/admin/auth/status');
