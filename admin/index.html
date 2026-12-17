@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261218-1">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261218-2">
 </head>
 <body>
   <div class="ambient-glow" aria-hidden="true"></div>
@@ -64,6 +64,20 @@
           <a href="/admin/cms.html" class="text-link">Decap CMS (GitHub)</a>
         </div>
       </form>
+
+      <div class="auth-divider" style="margin:18px 0;text-align:center;color:#9ca3af">— OR HELPER SIGN IN —</div>
+      <form id="helper-login-form" class="login-form" novalidate>
+        <div class="field-group">
+          <label for="helper-login-id">Helper ID</label>
+          <input id="helper-login-id" name="helper-id" type="text" autocomplete="username" required placeholder="ZG-HLP-ABC123">
+        </div>
+        <div class="field-group">
+          <label for="helper-login-password">Helper Password</label>
+          <input id="helper-login-password" name="helper-password" type="password" autocomplete="current-password" required placeholder="Enter your helper password">
+        </div>
+        <p id="helper-login-error" class="form-error" role="alert" hidden></p>
+        <button id="helper-login-submit" type="submit" class="btn-secondary btn-full">Sign In as Helper</button>
+      </form>
     </div>
   </section>
 
@@ -114,6 +128,10 @@
         <button type="button" class="nav-item" data-module="settings">
           <span class="nav-code">08</span>
           <span class="nav-label">Settings</span>
+        </button>
+        <button type="button" class="nav-item" data-module="team">
+          <span class="nav-code">09</span>
+          <span class="nav-label">Team Access</span>
         </button>
       </nav>
 
@@ -185,6 +203,6 @@
 
   <div id="toast-region" class="toast-region" aria-live="polite"></div>
 
-  <script src="/admin/admin.js?v=20261218-1" defer></script>
+  <script src="/admin/admin.js?v=20261218-2" defer></script>
 </body>
 </html>
