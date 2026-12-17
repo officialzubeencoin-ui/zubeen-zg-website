@@ -1033,6 +1033,14 @@ app.put('/api/admin/settings', requireAdminAuth, requireRole(['super_admin', 'mo
   res.json({ settings: saved });
 });
 
+// Unlisted alternate entry URL for the same authenticated Admin Command Centre.
+// This is an access convenience only; all existing server-side authentication remains required.
+app.get(['/zg-command-centre-7f4c91', '/zg-command-centre-7f4c91/'], (_req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
+  res.sendFile(path.join(__dirname, 'admin', 'index.html'));
+});
+
 // Serve Admin Command Centre & Decap CMS explicitly without stale caching or redirect issues
 app.get(['/admin', '/admin/', '/admin/index.html'], (_req, res) => {
   res.set('Cache-Control', 'no-store');
