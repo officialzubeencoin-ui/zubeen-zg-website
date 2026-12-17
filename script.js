@@ -593,7 +593,7 @@ window.addEventListener('pageshow', () => {
       const response = await fetch('/api/public-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: trimmed, history: history.slice(-8) })
+        body: JSON.stringify({ message: trimmed, history: history.slice(-9, -1) })
       });
       const data = await response.json().catch(() => ({}));
       if (response.ok && typeof data.reply === 'string') {
