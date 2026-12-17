@@ -334,6 +334,111 @@
       #nc-root * { transition-duration: .01ms !important; }
     }
 
+  
+    /* CRYPTO KING CMS: remove the duplicate wrapper bar and use the full viewport. */
+    .admin-topbar,
+    .admin-header,
+    .cms-topbar,
+    [data-admin-topbar],
+    body > header:not(#nc-root header) {
+      display: none !important;
+    }
+    html, body {
+      width: 100%;
+      min-width: 320px;
+      min-height: 100%;
+      overflow-x: hidden;
+      background:
+        radial-gradient(ellipse 70% 36% at 50% 0%, rgba(214,180,106,.12), transparent 68%),
+        linear-gradient(180deg, #050609 0%, #080b12 48%, #050609 100%) !important;
+    }
+    #nc-root {
+      width: 100%;
+      min-height: 100dvh !important;
+      max-width: none !important;
+      margin: 0 !important;
+      padding: 10px clamp(8px, 1.4vw, 22px) max(24px, env(safe-area-inset-bottom)) !important;
+    }
+    #nc-root [class*="AppHeader"] {
+      top: 0 !important;
+      min-height: 54px;
+      border-bottom: 1px solid rgba(214,180,106,.28) !important;
+      box-shadow: 0 8px 26px rgba(0,0,0,.24);
+    }
+    #nc-root [class*="SidebarContainer"],
+    #nc-root [class*="CollectionSidebar"] {
+      border-radius: 12px !important;
+      overflow: auto;
+      overscroll-behavior: contain;
+    }
+    #nc-root [class*="CollectionMain"],
+    #nc-root [class*="MainContainer"],
+    #nc-root [class*="EditorContainer"] {
+      min-width: 0 !important;
+      max-width: 100% !important;
+    }
+    #nc-root [class*="Toolbar"] {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 8px;
+      position: static !important;
+    }
+    #nc-root button, #nc-root a, #nc-root input, #nc-root select {
+      min-height: 42px;
+      touch-action: manipulation;
+    }
+    #nc-root input, #nc-root textarea, #nc-root select {
+      font-size: 16px !important;
+    }
+    #nc-root img { max-width: 100%; height: auto; }
+    @media (min-width: 1100px) {
+      #nc-root { padding: 18px 24px 40px !important; }
+      #nc-root [class*="CollectionMain"] { max-width: 1500px !important; margin-inline: auto; }
+    }
+    @media (max-width: 760px) {
+      html, body { overscroll-behavior-x: none; }
+      #nc-root { padding: 8px 8px max(22px, env(safe-area-inset-bottom)) !important; }
+      #nc-root [class*="AppHeader"] {
+        min-height: 48px;
+        padding: 6px 8px !important;
+      }
+      #nc-root [class*="SidebarContainer"],
+      #nc-root [class*="CollectionSidebar"] {
+        width: min(86vw, 330px) !important;
+        max-width: 86vw !important;
+        max-height: calc(100dvh - 64px);
+      }
+      #nc-root [class*="CollectionTop"],
+      #nc-root [class*="CollectionHeader"],
+      #nc-root [class*="PageHeader"] {
+        padding: 14px !important;
+        margin: 6px 0 12px !important;
+        border-radius: 12px !important;
+      }
+      #nc-root [class*="Card"],
+      #nc-root [class*="ListCard"],
+      #nc-root [class*="EntryCard"] {
+        min-width: 0 !important;
+        padding: 12px !important;
+        margin: 7px 0 !important;
+      }
+      #nc-root [class*="Toolbar"] > * { max-width: 100%; }
+      #nc-root [role="dialog"] {
+        width: calc(100vw - 16px) !important;
+        max-width: calc(100vw - 16px) !important;
+        max-height: calc(100dvh - 24px);
+        overflow: auto;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      #nc-root *, #nc-root *::before, #nc-root *::after {
+        animation-duration: .01ms !important;
+        transition-duration: .01ms !important;
+        scroll-behavior: auto !important;
+      }
+    }
+
   </style>
 </head>
 <body>
