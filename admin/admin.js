@@ -229,7 +229,7 @@
 
   function openGreetingComposer(item) {
     const email = String(item.email || '').trim();
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
       toast('This member does not have a valid email address.', true);
       return;
     }
@@ -249,7 +249,7 @@
       'Warm regards,',
       'ZUBEEN Community Team',
       'officialzubeencoin@gmail.com'
-    ].join('\\n');
+    ].join('\n');
     const params = new URLSearchParams({
       view: 'cm',
       fs: '1',
