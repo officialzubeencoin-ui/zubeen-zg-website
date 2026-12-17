@@ -996,6 +996,7 @@
               el('th', { text: 'Category' }),
               el('th', { text: 'Visitor' }),
               el('th', { text: 'Details' }),
+              el('th', { text: 'Welcome Email' }),
               el('th', { text: 'Status' }),
               el('th', { text: 'Submitted (IST)' }),
               el('th', { text: 'Action' })
@@ -1007,6 +1008,7 @@
                 el('div', { class: 'kpi-sub', text: item.email })
               ]),
               el('td', { text: item.subject || item.interest || item.cityOrTown || (item.message || '').slice(0, 65) }),
+              el('td', { text: item.category === 'community' ? (item.welcomeEmailStatus || 'pending') : '—' }),
               el('td', null, [el('span', { class: `status-pill status-${item.status}`, text: statusLabel(item.status) })]),
               el('td', { text: fmtDate(item.createdAt) }),
               el('td', null, [
