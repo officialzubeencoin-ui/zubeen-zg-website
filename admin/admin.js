@@ -333,6 +333,7 @@
 
     const unconf = document.getElementById('auth-unconfigured');
     const form = document.getElementById('login-form');
+    const helperForm = document.getElementById('helper-login-form');
     const totpGroup = document.getElementById('login-totp-group');
     const title = document.getElementById('auth-title');
 
@@ -340,10 +341,12 @@
       title.textContent = 'Server Configuration Required';
       unconf.hidden = false;
       form.hidden = true;
+      if (helperForm) helperForm.hidden = true;
     } else {
       title.textContent = 'Administrator Sign In';
       unconf.hidden = true;
       form.hidden = false;
+      if (helperForm) helperForm.hidden = false;
       totpGroup.hidden = !status.totpRequired;
     }
   }
