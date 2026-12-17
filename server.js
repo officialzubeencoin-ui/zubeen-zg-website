@@ -283,6 +283,7 @@ app.get('/callback', async (req, res) => {
   res.clearCookie('zg_admin_oauth_state', { path: '/callback', httpOnly: true, sameSite: 'lax', secure: isHttps });
 
   if (adminOAuth) {
+    if (req.query.error) return res.redirect('/admin/?github=error&reason=oauth_denied');
     const cfg = getAuthConfig();
     if (!cfg.configured || !clientId || !clientSecret || !code) {
       return res.redirect('/admin/?github=error&reason=not_configured');
@@ -327,6 +328,14 @@ app.get('/callback', async (req, res) => {
           ip: req.ip, userAgent: req.get('user-agent') || ''
         });
         return res.redirect('/admin/?github=error&reason=not_authorized');
+      }
+      if (cfg.totpRequired) {
+        const pendingToken = signSessionToken({ email: cfg.email, role: `pending_${cfg.role}` }, cfg.sessionSecret);
+        res.cookie('zg_admin_pending', pendingToken, {
+          httpOnly: true, sameSite: isHttps ? 'none' : 'lax', secure: isHttps,
+          path: '/api/admin/auth/github/complete', maxAge: 5 * 60 * 1000
+        });
+        return res.redirect('/admin/?github=totp');
       }
       const token = signSessionToken({ email: cfg.email, role: cfg.role }, cfg.sessionSecret);
       res.cookie(SESSION_COOKIE, token, {
@@ -585,6 +594,34 @@ app.post('/api/admin/auth/login', async (req, res) => {
 
   await appendLoginHistory({ email: cfg.email, role: cfg.role, outcome: 'success', ip, userAgent });
   await appendAuditLog({ actor: cfg.email, role: cfg.role, action: 'admin.login', target: 'session', detail: 'Signed in to Admin Command Centre', ip });
+  return res.json({ authenticated: true, user: { email: cfg.email, role: cfg.role } });
+});
+
+app.post('/api/admin/auth/github/complete', async (req, res) => {
+  const cfg = getAuthConfig();
+  const cookies = parseCookies(req.headers.cookie);
+  const pending = verifySessionToken(cookies.zg_admin_pending, cfg.sessionSecret);
+  if (!cfg.configured || !cfg.totpRequired || !pending ||
+      pending.email !== cfg.email || pending.role !== `pending_${cfg.role}`) {
+    return res.status(401).json({ error: 'GitHub sign-in challenge expired. Please start again.' });
+  }
+  const totp = String(req.body.totp || '').trim();
+  if (!verifyTotp(totp, cfg.totpSecret)) {
+    await appendLoginHistory({ email: cfg.email, role: cfg.role, outcome: 'failed_2fa', ip: req.ip, userAgent: req.get('user-agent') || '' });
+    return res.status(401).json({ error: 'Valid 6-digit authenticator code required.' });
+  }
+  const isHttps = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https';
+  const token = signSessionToken({ email: cfg.email, role: cfg.role }, cfg.sessionSecret);
+  res.cookie(SESSION_COOKIE, token, {
+    httpOnly: true, sameSite: isHttps ? 'none' : 'lax', secure: isHttps,
+    path: '/', maxAge: 8 * 60 * 60 * 1000
+  });
+  res.clearCookie('zg_admin_pending', {
+    path: '/api/admin/auth/github/complete', httpOnly: true,
+    sameSite: isHttps ? 'none' : 'lax', secure: isHttps
+  });
+  await appendLoginHistory({ email: cfg.email, role: cfg.role, outcome: 'success', ip: req.ip, userAgent: req.get('user-agent') || '' });
+  await appendAuditLog({ actor: cfg.email, role: cfg.role, action: 'admin.login.github', target: 'session', detail: 'Signed in with verified GitHub account and authenticator challenge', ip: req.ip });
   return res.json({ authenticated: true, user: { email: cfg.email, role: cfg.role } });
 });
 
