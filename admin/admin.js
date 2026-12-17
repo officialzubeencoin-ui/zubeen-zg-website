@@ -9,7 +9,8 @@
     launch: 'Launch Control',
     website: 'Website Management',
     security: 'Security Centre',
-    settings: 'Settings'
+    settings: 'Settings',
+    team: 'Team Access'
   };
 
   const state = {
@@ -98,7 +99,7 @@
   }
 
   function canEdit() {
-    return state.user && ['super_admin', 'moderator'].includes(state.user.role);
+    return state.user && ['super_admin', 'moderator', 'helper'].includes(state.user.role);
   }
 
   function isSuperAdmin() {
@@ -356,7 +357,11 @@
     document.getElementById('app-shell').hidden = false;
     document.getElementById('config-banner').hidden = true;
     document.getElementById('sidebar-role').textContent = (status.user.role || 'admin').replace('_', ' ').toUpperCase();
-    document.getElementById('sidebar-email').textContent = status.user.email || '';
+    document.getElementById('sidebar-email').textContent = status.user.displayName || status.user.email || '';
+    document.querySelectorAll('.nav-item').forEach(btn => {
+      const mod = btn.dataset.module;
+      btn.hidden = status.user.role === 'helper' ? !['dashboard', 'inbox', 'website'].includes(mod) : (mod === 'team' && status.user.role !== 'super_admin');
+    });
     const logoutBtn = document.getElementById('logout-btn');
     if (logoutBtn) logoutBtn.textContent = 'Sign Out';
 
@@ -387,6 +392,8 @@
 
   function selectModule(mod) {
     if (!MODULES[mod]) mod = 'dashboard';
+    if (state.user?.role === 'helper' && !['dashboard', 'inbox', 'website'].includes(mod)) mod = 'dashboard';
+    if (state.user?.role !== 'super_admin' && mod === 'team') mod = 'dashboard';
     if (state.countdownTick) {
       clearInterval(state.countdownTick);
       state.countdownTick = null;
@@ -525,6 +532,9 @@
         const data = await api('/api/admin/settings');
         state.settingsData = data;
         renderSettings(root, data);
+      } else if (state.activeModule === 'team') {
+        const data = await api('/api/admin/helpers');
+        renderTeamAccess(root, data.items || []);
       }
     } catch (err) {
       root.replaceChildren(el('div', { class: 'notice-panel notice-warn' }, [
@@ -1674,6 +1684,72 @@
     ]);
   }
 
+  function renderTeamAccess(root, helpers) {
+    const name = el('input', { type: 'text', placeholder: 'Helper display name', maxlength: '80' });
+    const password = el('input', { type: 'password', placeholder: 'Temporary password (minimum 12 characters)', minlength: '12', autocomplete: 'new-password' });
+    const created = el('p', { class: 'panel-desc', text: 'New account ID will appear here after creation.' });
+    const createBtn = el('button', { type: 'button', class: 'btn-gold', text: 'Create Helper Account' });
+    createBtn.addEventListener('click', async () => {
+      createBtn.disabled = true;
+      try {
+        const result = await api('/api/admin/helpers', { method: 'POST', body: JSON.stringify({ displayName: name.value.trim(), password: password.value, role: 'helper' }) });
+        created.textContent = `Created ID: ${result.item.id}. Share this ID and the password you entered with the helper securely. The password is not shown again.`;
+        name.value = ''; password.value = '';
+        toast('Helper account created.');
+        const refreshed = await api('/api/admin/helpers');
+        renderTeamAccess(root, refreshed.items || []);
+      } catch (err) { toast(err.message, true); }
+      finally { createBtn.disabled = false; }
+    });
+    const createCard = el('section', { class: 'panel-card' }, [
+      el('h2', { class: 'panel-title', text: 'Create Helper Login' }),
+      el('p', { class: 'panel-desc', text: 'Helpers can resolve support requests and edit homepage, gallery, FAQ and announcements. They cannot access customer records, token controls, security settings, or helper management.' }),
+      el('div', { class: 'form-grid', style: 'margin-top:14px' }, [
+        el('div', { class: 'field-group' }, [el('label', { text: 'Helper Name' }), name]),
+        el('div', { class: 'field-group' }, [el('label', { text: 'Temporary Password' }), password]),
+        el('div', { class: 'field-group form-grid-full' }, [el('label', { text: 'Permission Set' }), el('input', { value: 'Support + Homepage + Gallery + FAQ + Announcements', disabled: true })])
+      ]),
+      el('div', { class: 'action-row', style: 'margin-top:14px' }, [createBtn]),
+      created
+    ]);
+    const rows = helpers.map(item => {
+      const status = el('span', { class: `status-pill ${item.active ? 'status-ok' : 'status-failed'}`, text: item.active ? 'Active' : 'Suspended' });
+      const toggle = el('button', { type: 'button', class: 'btn-secondary btn-sm', text: item.active ? 'Suspend' : 'Reactivate' });
+      toggle.addEventListener('click', async () => {
+        try {
+          await api(`/api/admin/helpers/${encodeURIComponent(item.id)}`, { method: 'PATCH', body: JSON.stringify({ active: !item.active }) });
+          const refreshed = await api('/api/admin/helpers'); renderTeamAccess(root, refreshed.items || []);
+        } catch (err) { toast(err.message, true); }
+      });
+      const reset = el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Reset Password' });
+      reset.addEventListener('click', async () => {
+        const next = window.prompt('Enter a new password (minimum 12 characters). Share it securely with the helper.');
+        if (!next) return;
+        try {
+          await api(`/api/admin/helpers/${encodeURIComponent(item.id)}`, { method: 'PATCH', body: JSON.stringify({ password: next }) });
+          toast('Helper password reset.');
+        } catch (err) { toast(err.message, true); }
+      });
+      return el('tr', null, [
+        el('td', { class: 'mono-value', text: item.id }),
+        el('td', { text: item.displayName }),
+        el('td', { text: 'Support + Website Editor' }),
+        el('td', null, [status]),
+        el('td', null, [el('div', { class: 'action-row' }, [toggle, reset])])
+      ]);
+    });
+    const listCard = el('section', { class: 'panel-card' }, [
+      el('h2', { class: 'panel-title', text: 'Helper Accounts' }),
+      el('div', { class: 'table-wrap', style: 'margin-top:12px' }, [
+        el('table', { class: 'data-table' }, [
+          el('thead', null, [el('tr', null, ['Helper ID', 'Name', 'Permissions', 'Status', 'Actions'].map(x => el('th', { text: x })))]),
+          el('tbody', null, rows.length ? rows : [el('tr', null, [el('td', { colspan: '5', text: 'No helper accounts created yet.' })])])
+        ])
+      ])
+    ]);
+    root.replaceChildren(createCard, listCard);
+  }
+
   // ==================== 8. SETTINGS ====================
   function renderSettings(root, data) {
     const s = data.settings || {};
@@ -1779,6 +1855,23 @@
     document.querySelector('.brand-lockup')?.addEventListener('click', e => {
       e.preventDefault();
       selectModule('dashboard');
+    });
+
+    document.getElementById('helper-login-form')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const button = document.getElementById('helper-login-submit');
+      const errBox = document.getElementById('helper-login-error');
+      button.disabled = true; errBox.hidden = true;
+      try {
+        await api('/api/admin/auth/helper-login', { method: 'POST', body: JSON.stringify({
+          id: document.getElementById('helper-login-id').value.trim(),
+          password: document.getElementById('helper-login-password').value
+        }) });
+        document.getElementById('helper-login-password').value = '';
+        const status = await api('/api/admin/auth/status');
+        showAppShell(status);
+      } catch (err) { errBox.textContent = err.message; errBox.hidden = false; }
+      finally { button.disabled = false; }
     });
 
     document.getElementById('login-form')?.addEventListener('submit', async e => {
