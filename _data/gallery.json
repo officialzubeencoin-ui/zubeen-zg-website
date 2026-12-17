@@ -1,3 +1,10 @@
 {
-  "items": []
+  "items": [
+    {
+      "published": true,
+      "image": "/images/uploads/1797433550478.jpg",
+      "caption": "Logo",
+      "alt": "Sighn"
+    }
+  ]
 }
