@@ -835,7 +835,48 @@
         : el('p', { class: 'kpi-sub', text: 'No administrative actions logged yet.' })
     ]);
 
-    root.replaceChildren(kpis, el('div', { class: 'grid-2' }, [breakdownCard, tokenCard]), activityCard);
+    const quickActions = el('section', { class: 'panel-card quick-actions-card' }, [
+      el('div', { class: 'panel-head' }, [
+        el('div', null, [
+          el('h2', { class: 'panel-title', text: 'Operations Quick Launch' }),
+          el('p', { class: 'panel-desc', text: 'Jump directly to common Command Centre tasks.' })
+        ])
+      ]),
+      el('div', { class: 'quick-actions-grid' }, [
+        el('button', { type: 'button', class: 'quick-action', onClick: () => selectModule('customers') }, [
+          el('span', { class: 'quick-action-icon', text: '01' }),
+          el('strong', { text: 'Review Members' }),
+          el('small', { text: 'Registrations & records' })
+        ]),
+        el('button', { type: 'button', class: 'quick-action', onClick: () => selectModule('inbox') }, [
+          el('span', { class: 'quick-action-icon', text: '02' }),
+          el('strong', { text: 'Open Support Inbox' }),
+          el('small', { text: 'Messages & escalations' })
+        ]),
+        el('button', { type: 'button', class: 'quick-action', onClick: () => selectModule('website') }, [
+          el('span', { class: 'quick-action-icon', text: '03' }),
+          el('strong', { text: 'Manage Website' }),
+          el('small', { text: 'Pages & announcements' })
+        ]),
+        el('button', { type: 'button', class: 'quick-action', onClick: () => selectModule('security') }, [
+          el('span', { class: 'quick-action-icon', text: '04' }),
+          el('strong', { text: 'Security & Audit' }),
+          el('small', { text: 'Sessions & activity logs' })
+        ]),
+        el('a', { class: 'quick-action', href: '/api/admin/export?format=csv' }, [
+          el('span', { class: 'quick-action-icon', text: 'CSV' }),
+          el('strong', { text: 'Export Records' }),
+          el('small', { text: 'Download CSV report' })
+        ]),
+        isSuperAdmin() ? el('a', { class: 'quick-action', href: '/api/admin/backup' }, [
+          el('span', { class: 'quick-action-icon', text: 'BK' }),
+          el('strong', { text: 'Full Backup' }),
+          el('small', { text: 'Download recovery bundle' })
+        ]) : null
+      ])
+    ]);
+
+    root.replaceChildren(kpis, quickActions, el('div', { class: 'grid-2' }, [breakdownCard, tokenCard]), activityCard);
   }
 
   function buildBarRow(label, value, total, fillClass) {
