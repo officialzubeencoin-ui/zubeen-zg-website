@@ -1771,6 +1771,22 @@
       toast('Signed out securely.');
     });
 
+    const githubResult = new URLSearchParams(window.location.search);
+    if (githubResult.get('github') === 'error') {
+      const messages = {
+        not_configured: 'GitHub admin login is not configured on the server.',
+        invalid_state: 'GitHub sign-in expired or failed its security check. Please try again.',
+        oauth_failed: 'GitHub authorization failed. Please try again.',
+        identity_check_failed: 'Could not verify the GitHub account. Please try again.',
+        not_authorized: 'This GitHub account does not match the authorized administrator email.'
+      };
+      const errBox = document.getElementById('login-error');
+      if (errBox) { errBox.textContent = messages[githubResult.get('reason')] || 'GitHub sign-in failed.'; errBox.hidden = false; }
+      window.history.replaceState({}, '', '/admin/');
+    } else if (githubResult.get('github') === 'success') {
+      window.history.replaceState({}, '', '/admin/');
+    }
+
     try {
       const status = await api('/api/admin/auth/status');
       state.integrations = status.integrations || {};
