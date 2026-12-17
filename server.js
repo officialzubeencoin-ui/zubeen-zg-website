@@ -1041,7 +1041,7 @@ app.put('/api/admin/website', requireAdminAuth, requireRole(['super_admin', 'mod
     faq: 'faq.json',
     collaborators: 'collaborators.json'
   };
-  if ((req.adminUser.role === 'helper' && !['homepage', 'gallery', 'faq', 'announcements'].includes(section)) || !allowed[section] || !req.body.data || typeof req.body.data !== 'object') {
+  if ((req.adminUser.role === 'helper' && !['homepage', 'gallery', 'faq', 'announcements', 'collaborators'].includes(section)) || !allowed[section] || !req.body.data || typeof req.body.data !== 'object') {
     return res.status(400).json({ error: 'Invalid website content section or payload.' });
   }
   if (section === 'homepage') {
@@ -1129,7 +1129,7 @@ app.post('/api/admin/restore', requireAdminAuth, requireRole(['super_admin']), a
   }
   await restoreSubmissionsAndSettings(bundle);
   if (bundle.cmsData && typeof bundle.cmsData === 'object') {
-    for (const file of ['homepage.json', 'announcements.json', 'gallery.json', 'faq.json', 'launch-timer.json', 'market-dashboard.json']) {
+    for (const file of ['homepage.json', 'announcements.json', 'gallery.json', 'faq.json', 'collaborators.json', 'launch-timer.json', 'market-dashboard.json']) {
       if (bundle.cmsData[file] && typeof bundle.cmsData[file] === 'object' && !Array.isArray(bundle.cmsData[file])) {
         await writeJsonAtomic(path.join(DATA_DIR, file), bundle.cmsData[file]);
       }
