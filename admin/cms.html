@@ -121,7 +121,7 @@
     }
 
     #nc-root {
-      min-height: calc(100vh - 65px);
+      min-height: 100vh;
       background: transparent;
     }
 
@@ -191,6 +191,16 @@
       }
     }
 
+    /* Premium CMS workspace refinement — full-screen, no duplicate navigation strip */
+    body { min-height: 100vh; }
+    #nc-root { min-height: 100vh; }
+    #nc-root [class*='AppHeader'] { position: sticky !important; top: 0 !important; z-index: 30 !important; backdrop-filter: blur(18px); }
+    #nc-root [class*='SidebarContainer'], #nc-root [class*='CollectionSidebar'] { min-width: 0; }
+    #nc-root [class*='CollectionMain'], #nc-root [class*='EditorContainer'] { max-width: 100%; }
+    #nc-root button, #nc-root a { min-height: 40px; }
+    #nc-root [role='dialog'] { max-width: min(96vw, 760px); }
+    #nc-root [class*='Toolbar'] { position: sticky; top: 56px; z-index: 15; }
+    @media (max-width: 760px) { #nc-root [class*='AppHeader'] { padding-left: 10px !important; padding-right: 10px !important; } #nc-root [class*='SidebarContainer'], #nc-root [class*='CollectionSidebar'] { width: min(88vw, 340px) !important; } #nc-root [class*='Toolbar'] { position: static; } #nc-root [class*='ListCard'] { min-height: 58px; } }
     /* Premium CMS workspace refinement */
     #nc-root {
       color: var(--platinum-white) !important;
@@ -279,25 +289,11 @@
     #nc-root [class*="Toolbar"] { gap: 10px; }
     #nc-root [class*="ListCard"] { margin: 8px 0 !important; }
     #nc-root [class*="CollectionMain"] { min-width: 0; }
-    .admin-topbar { min-height: 68px; }
     @media (min-width: 1100px) {
-      #nc-root { max-width: 1680px; margin: 0 auto; }
+      #nc-root { max-width: 1680px; margin: 0 auto; padding-top: 26px; }
     }
     @media (max-width: 760px) {
-      .admin-topbar {
-        padding: 10px 12px;
-        gap: 8px;
-        min-height: 62px;
-      }
-      .admin-logo { font-size: 16px; letter-spacing: .12em; }
-      .admin-actions { gap: 7px; }
-      .admin-btn-secondary, .admin-back {
-        min-height: 38px;
-        padding: 8px 10px;
-        font-size: 10px;
-        letter-spacing: .02em;
-      }
-      #nc-root { padding: 12px 10px 28px; }
+      #nc-root { padding: 12px 10px 28px; min-height: 100vh; }
       #nc-root [class*="SidebarContainer"],
       #nc-root [class*="CollectionSidebar"] {
         max-width: min(84vw, 320px) !important;
@@ -332,29 +328,16 @@
       #nc-root img { max-width: 100%; height: auto; }
     }
     @media (max-width: 420px) {
-      .admin-topbar { align-items: center; }
-      .admin-actions { gap: 5px; }
-      .admin-btn-secondary, .admin-back { padding: 7px 8px; font-size: 9px; }
-      #nc-root { padding-left: 8px; padding-right: 8px; }
+      #nc-root { padding: 10px 8px 24px; }
     }
     @media (prefers-reduced-motion: reduce) {
-      #nc-root *, .admin-topbar * { transition-duration: .01ms !important; }
+      #nc-root * { transition-duration: .01ms !important; }
     }
 
   </style>
 </head>
 <body>
-  <header class="admin-topbar">
-    <div class="admin-brand">
-      <a class="admin-logo" href="/admin/">ZG<span>.</span></a>
-      <span class="admin-subtitle">Decap CMS · GitHub Content Editor</span>
-    </div>
-    <div class="admin-actions">
-      <a class="admin-btn-secondary" href="/admin/">Command Centre</a>
-      <a class="admin-back" href="/">Public Site</a>
-    </div>
-  </header>
-  <div id="nc-root"></div>
+<div id="nc-root"></div>
   <script src="https://cdn.jsdelivr.net/npm/decap-cms@^3.0.0/dist/decap-cms.js"></script>
 </body>
 </html>
