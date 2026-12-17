@@ -114,7 +114,7 @@ function getAuthConfig() {
 }
 
 const HELPER_ACCOUNTS_FILE = path.join(path.dirname(DATA_DIR), 'private_data', 'helper-accounts.json');
-const HELPER_ROLES = ['support_helper', 'editor_helper'];
+const HELPER_ROLES = ['helper'];
 async function readHelperAccounts() {
   const rows = await readJson(HELPER_ACCOUNTS_FILE, []);
   return Array.isArray(rows) ? rows : [];
@@ -757,7 +757,7 @@ app.get('/api/admin/submissions', requireAdminAuth, async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
 
   let items = await listSubmissions();
-  if (req.adminUser.role === 'support_helper') items = items.filter(i => i.category === 'support');
+  if (req.adminUser.role === 'helper') items = items.filter(i => i.category === 'support');
   if (['community', 'contact', 'support'].includes(category)) {
     items = items.filter(i => i.category === category);
   }
@@ -774,7 +774,7 @@ app.get('/api/admin/submissions', requireAdminAuth, async (req, res) => {
   res.json({ items });
 });
 
-app.patch('/api/admin/submissions/:id', requireAdminAuth, requireRole(['super_admin', 'moderator', 'support_helper']), async (req, res) => {
+app.patch('/api/admin/submissions/:id', requireAdminAuth, requireRole(['super_admin', 'moderator', 'helper']), async (req, res) => {
   const id = String(req.params.id || '');
   const nextStatus = req.body.status;
   const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 1500) : '';
@@ -947,7 +947,7 @@ function isSafeHttpOrRelativeUrl(val) {
   }
 }
 
-app.put('/api/admin/website', requireAdminAuth, requireRole(['super_admin', 'moderator', 'editor_helper']), async (req, res) => {
+app.put('/api/admin/website', requireAdminAuth, requireRole(['super_admin', 'moderator', 'helper']), async (req, res) => {
   const section = String(req.body.section || '');
   const allowed = {
     homepage: 'homepage.json',
@@ -955,7 +955,7 @@ app.put('/api/admin/website', requireAdminAuth, requireRole(['super_admin', 'mod
     gallery: 'gallery.json',
     faq: 'faq.json'
   };
-  if ((req.adminUser.role === 'editor_helper' && !['homepage', 'gallery', 'faq', 'announcements'].includes(section)) || !allowed[section] || !req.body.data || typeof req.body.data !== 'object') {
+  if ((req.adminUser.role === 'helper' && !['homepage', 'gallery', 'faq', 'announcements'].includes(section)) || !allowed[section] || !req.body.data || typeof req.body.data !== 'object') {
     return res.status(400).json({ error: 'Invalid website content section or payload.' });
   }
   if (section === 'homepage') {
@@ -989,7 +989,7 @@ app.put('/api/admin/website', requireAdminAuth, requireRole(['super_admin', 'mod
   return res.json({ ok: true, section, data: req.body.data });
 });
 
-app.get('/api/admin/security', requireAdminAuth, async (_req, res) => {
+app.get('/api/admin/security', requireAdminAuth, requireRole(['super_admin', 'moderator']), async (_req, res) => {
   const cfg = getAuthConfig();
   const [auditLogs, loginHistory] = await Promise.all([
     listAuditLogs(100),
@@ -1057,7 +1057,7 @@ app.post('/api/admin/restore', requireAdminAuth, requireRole(['super_admin']), a
   return res.json({ ok: true, restoredSubmissions: bundle.submissions.length });
 });
 
-app.get('/api/admin/settings', requireAdminAuth, async (req, res) => {
+app.get('/api/admin/settings', requireAdminAuth, requireRole(['super_admin', 'moderator']), async (req, res) => {
   const cfg = getAuthConfig();
   const [settings, solanaCheck, dexCheck] = await Promise.all([
     getAdminSettings(),
