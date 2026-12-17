@@ -225,8 +225,12 @@ if (document.getElementById('collaborators-list')) {
         const role = document.createElement('p'); role.className = 'collaborator-role'; role.textContent = item.role || 'Community Collaborator';
         content.append(name, role);
         if (item.bio) { const bio = document.createElement('p'); bio.className = 'collaborator-bio'; bio.textContent = item.bio; content.append(bio); }
-        if (item.profile_url && /^https?:\\/\\//i.test(item.profile_url)) {
-          const link = document.createElement('a'); link.href = item.profile_url; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'View profile'; content.append(link);
+        if (item.profile_url) {
+          let profileHref = '';
+          try { const parsedProfileUrl = new URL(item.profile_url); if (parsedProfileUrl.protocol === 'http:' || parsedProfileUrl.protocol === 'https:') profileHref = parsedProfileUrl.href; } catch { /* Ignore invalid profile links. */ }
+          if (profileHref) {
+          const link = document.createElement('a'); link.href = profileHref; link.target = '_blank'; link.rel = 'noopener noreferrer'; link.textContent = 'View profile'; content.append(link);
+          }
         }
         card.append(image, content); container.append(card); cards.push(card);
       });
