@@ -787,6 +787,11 @@ app.patch('/api/admin/submissions/:id', requireAdminAuth, requireRole(['super_ad
     return res.status(400).json({ error: 'Provide a status update, internal note, or admin reply.' });
   }
 
+  if (req.adminUser.role === 'helper') {
+    const targetRecord = (await listSubmissions()).find(item => item.id === id);
+    if (!targetRecord || targetRecord.category !== 'support') return res.status(404).json({ error: 'Support record not found.' });
+  }
+
   const actor = req.adminUser.email;
   const updated = await updateSubmission(id, item => {
     const now = new Date().toISOString();
