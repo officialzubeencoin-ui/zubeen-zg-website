@@ -966,6 +966,7 @@
       renderCustomers(root);
     });
 
+    const communityMembers = filtered.filter(item => item.category === 'community' && item.consent === true);
     const exportRow = canEdit() ? el('div', { class: 'action-row' }, [
       el('a', {
         class: 'btn-secondary btn-sm',
@@ -976,7 +977,16 @@
         class: 'btn-secondary btn-sm',
         href: `/api/admin/export?format=json&category=${encodeURIComponent(f.category)}`,
         text: 'Export JSON'
-      })
+      }),
+      el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Print list', onClick: () => window.print() }),
+      ...(f.category === 'community' && communityMembers.length ? [
+        el('button', { type: 'button', class: 'btn-gold btn-sm', text: 'Pick giveaway winner', onClick: () => {
+          const random = new Uint32Array(1);
+          crypto.getRandomValues(random);
+          const winner = communityMembers[random[0] % communityMembers.length];
+          toast(`Random pick: ${winner.name} · ${winner.email}`);
+        } })
+      ] : [])
     ]) : null;
 
     const table = filtered.length
@@ -1011,7 +1021,7 @@
       el('div', { class: 'panel-head' }, [
         el('div', null, [
           el('h2', { class: 'panel-title', text: `All Records (${filtered.length})` }),
-          el('p', { class: 'panel-desc', text: 'Search community sign-ups, contact messages, and support escalations.' })
+          el('p', { class: 'panel-desc', text: 'Search community sign-ups, contact messages, and support escalations. Filter to Community Registration to export, print, or randomly select from members who gave contact consent.' })
         ]),
         exportRow
       ]),
