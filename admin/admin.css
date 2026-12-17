@@ -1269,3 +1269,112 @@ button:disabled {
     transition-duration: 0.01ms !important;
   }
 }
+
+
+/* ==================== CRYPTO KING / RESPONSIVE COMMAND DECK ==================== */
+:root {
+  --bg-black: #030407;
+  --bg-obsidian: #080a10;
+  --bg-surface: #10141d;
+  --bg-elevated: #171d28;
+  --gold-champagne: #e7c878;
+  --gold-metallic: #b88b37;
+  --gold-light: #fff0c2;
+  --silver-soft: #cbd3df;
+  --platinum-white: #f5f7fb;
+  --border-subtle: rgba(190, 205, 224, .16);
+  --border-gold: rgba(231, 200, 120, .32);
+}
+.ambient-glow {
+  background:
+    radial-gradient(ellipse 70% 42% at 14% 0%, rgba(231,200,120,.13), transparent 66%),
+    radial-gradient(ellipse 55% 38% at 92% 12%, rgba(75,126,190,.10), transparent 62%),
+    linear-gradient(180deg, rgba(10,15,25,.22), transparent 52%);
+}
+.sidebar {
+  background: linear-gradient(180deg, #090c13 0%, #06080d 100%);
+  box-shadow: 14px 0 38px rgba(0,0,0,.22);
+}
+.sidebar-head { border-bottom-color: rgba(231,200,120,.22); }
+.brand-mark { text-shadow: 0 0 22px rgba(231,200,120,.48); }
+.nav-item {
+  min-height: 48px;
+  border-radius: 10px;
+  border-color: transparent;
+  margin: 3px 0;
+}
+.nav-item.active {
+  background: linear-gradient(100deg, rgba(231,200,120,.19), rgba(54,91,137,.10));
+  box-shadow: inset 3px 0 0 var(--gold-champagne), 0 8px 24px rgba(0,0,0,.16);
+}
+.topbar {
+  background: rgba(5,8,14,.88);
+  border-bottom-color: rgba(231,200,120,.24);
+}
+.topbar-title { letter-spacing: -.035em; }
+.kpi-card, .panel-card {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(145deg, rgba(20,26,37,.98), rgba(8,11,17,.98));
+  box-shadow: 0 12px 32px rgba(0,0,0,.22), inset 0 1px 0 rgba(255,255,255,.035);
+}
+.kpi-card::before, .panel-card::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgba(231,200,120,.52), transparent);
+  pointer-events: none;
+}
+.kpi-value {
+  background-image: linear-gradient(120deg, #fff 0%, #f0d995 54%, #b7c6d9 100%);
+}
+.collection-card {
+  border-radius: 12px;
+  background: linear-gradient(145deg, rgba(17,22,32,.98), rgba(8,11,17,.98));
+  border-color: rgba(231,200,120,.2);
+}
+.btn-gold {
+  background: linear-gradient(120deg, #fff0c2, #e7c878 48%, #b88b37);
+  box-shadow: 0 5px 18px rgba(184,139,55,.12);
+}
+.table-wrap { border-radius: 12px; }
+.data-table th { background: #0b1019; }
+.field-group input, .field-group select, .field-group textarea,
+.toolbar input[type="search"], .toolbar select {
+  border-radius: 10px;
+}
+@media (min-width: 1200px) {
+  .app-shell { grid-template-columns: 276px minmax(0, 1fr); }
+  .module-root { padding: 28px clamp(24px, 3vw, 48px) 56px; gap: 22px; }
+  .kpi-grid { gap: 18px; }
+}
+@media (max-width: 860px) {
+  .topbar { min-height: 66px; padding: 10px 14px; }
+  .topbar-title { font-size: clamp(16px, 4vw, 20px); }
+  .module-root { padding: 14px 12px 34px; gap: 14px; }
+  .sidebar { padding-top: max(16px, env(safe-area-inset-top)); padding-bottom: max(18px, env(safe-area-inset-bottom)); }
+  .sidebar-foot-actions { grid-template-columns: 1fr 1fr; }
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px; }
+  .kpi-card, .panel-card { padding: 14px; }
+  .data-table { min-width: 620px; }
+  .table-wrap { -webkit-overflow-scrolling: touch; }
+}
+@media (max-width: 540px) {
+  .kpi-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .kpi-value { font-size: clamp(20px, 6vw, 27px); }
+  .kpi-label { font-size: 9px; letter-spacing: .06em; }
+  .topbar { gap: 8px; }
+  .topbar-right { gap: 6px; }
+  .topbar-right .btn-sm { min-height: 40px; padding: 8px 10px; }
+  .module-root { padding-left: 10px; padding-right: 10px; }
+  .panel-head { align-items: flex-start; }
+  .action-row > * { flex: 1 1 100%; }
+  .confirm-card { padding: 18px; }
+}
+@media (max-width: 360px) {
+  .kpi-grid { grid-template-columns: 1fr; }
+  .topbar-title { font-size: 16px; }
+  .topbar-kicker { font-size: 8px; }
+}
