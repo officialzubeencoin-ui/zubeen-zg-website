@@ -227,6 +227,41 @@
     drawer.hidden = false;
   }
 
+  function openGreetingComposer(item) {
+    const email = String(item.email || '').trim();
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+      toast('This member does not have a valid email address.', true);
+      return;
+    }
+    const name = String(item.name || 'there').trim().slice(0, 80);
+    const subject = 'Welcome to the ZUBEEN Community';
+    const body = [
+      `Hello ${name},`,
+      '',
+      'Welcome to the ZUBEEN (ZG) community!',
+      '',
+      'We are happy to have you with us. This is an independent, unofficial community fan-tribute project inspired by Zubeen Garg and Assamese culture.',
+      '',
+      'Stay connected with our community and follow the official website for published updates.',
+      '',
+      'A Legacy That Lives Through Community.',
+      '',
+      'Warm regards,',
+      'ZUBEEN Community Team',
+      'officialzubeencoin@gmail.com'
+    ].join('\\n');
+    const params = new URLSearchParams({
+      view: 'cm',
+      fs: '1',
+      to: email,
+      su: subject,
+      body,
+      authuser: 'officialzubeencoin@gmail.com'
+    });
+    window.open(`https://mail.google.com/mail/?${params.toString()}`, '_blank', 'noopener,noreferrer');
+    toast('Gmail greeting draft opened. Review it and press Send in Gmail.');
+  }
+
   function buildRecordActionForm(item, onUpdated) {
     const statusSelect = el('select', null, [
       el('option', { value: 'pending', text: 'Pending' }),
@@ -1012,7 +1047,10 @@
               el('td', null, [el('span', { class: `status-pill status-${item.status}`, text: statusLabel(item.status) })]),
               el('td', { text: fmtDate(item.createdAt) }),
               el('td', null, [
-                el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Manage', onClick: () => openRecordDrawer(item) })
+                el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Manage', onClick: () => openRecordDrawer(item) }),
+                ...(item.category === 'community' && canEdit() ? [
+                  el('button', { type: 'button', class: 'btn-gold btn-sm', text: 'Greeting Email', onClick: () => openGreetingComposer(item) })
+                ] : [])
               ])
             ])))
           ])
