@@ -129,7 +129,7 @@ async function getAuthenticatedUser(req) {
   if (!session.helperId && session.email === cfg.email && session.role === cfg.role) return { email: cfg.email, role: cfg.role, token };
   if (session.helperId) {
     const account = (await readHelperAccounts()).find(row => row.id === session.helperId && row.active === true);
-    if (!account || account.role !== session.role) return null;
+    if (!account || account.role !== session.role || account.updatedAt !== session.accountUpdatedAt) return null;
     return { email: account.id, id: account.id, displayName: account.displayName, role: account.role, token };
   }
   return null;
@@ -568,7 +568,7 @@ app.post('/api/admin/auth/helper-login', async (req, res) => {
     return res.status(401).json({ error: 'Invalid helper ID or password, or account is suspended.' });
   }
   clearLoginThrottle(ip);
-  const token = signSessionToken({ email: account.id, helperId: account.id, role: account.role }, cfg.sessionSecret);
+  const token = signSessionToken({ email: account.id, helperId: account.id, role: account.role, accountUpdatedAt: account.updatedAt }, cfg.sessionSecret);
   const isHttps = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https';
   res.cookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: isHttps ? 'none' : 'lax', secure: isHttps, path: '/', maxAge: 8 * 60 * 60 * 1000 });
   await appendLoginHistory({ email: account.id, role: account.role, outcome: 'success', ip, userAgent: req.get('user-agent') || '' });
