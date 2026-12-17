@@ -113,33 +113,37 @@ function getAuthConfig() {
   };
 }
 
-function getAuthenticatedUser(req) {
+const HELPER_ACCOUNTS_FILE = path.join(path.dirname(DATA_DIR), 'private_data', 'helper-accounts.json');
+const HELPER_ROLES = ['support_helper', 'editor_helper'];
+async function readHelperAccounts() {
+  const rows = await readJson(HELPER_ACCOUNTS_FILE, []);
+  return Array.isArray(rows) ? rows : [];
+}
+async function getAuthenticatedUser(req) {
   const cfg = getAuthConfig();
   if (!cfg.configured) return null;
-  const cookies = parseCookies(req.headers.cookie);
-  const token = cookies[SESSION_COOKIE];
+  const token = parseCookies(req.headers.cookie)[SESSION_COOKIE];
   if (!token) return null;
   const session = verifySessionToken(token, cfg.sessionSecret);
-  if (!session || session.email !== cfg.email) return null;
-  return { email: session.email, role: session.role, token };
+  if (!session) return null;
+  if (!session.helperId && session.email === cfg.email && session.role === cfg.role) return { email: cfg.email, role: cfg.role, token };
+  if (session.helperId) {
+    const account = (await readHelperAccounts()).find(row => row.id === session.helperId && row.active === true);
+    if (!account || account.role !== session.role) return null;
+    return { email: account.id, id: account.id, displayName: account.displayName, role: account.role, token };
+  }
+  return null;
 }
-
-function requireAdminAuth(req, res, next) {
+async function requireAdminAuth(req, res, next) {
   const cfg = getAuthConfig();
-  if (!cfg.configured) {
-    return res.status(503).json({
-      error: 'Admin authentication is not configured on this server. Set ADMIN_EMAIL, ADMIN_PASSWORD_HASH (or ADMIN_PASSWORD), and ADMIN_SESSION_SECRET.'
-    });
-  }
-  const user = getAuthenticatedUser(req);
-  if (!user) {
-    return res.status(401).json({ error: 'Authentication required.' });
-  }
-  if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('x-zubeen-admin') !== '1') {
-    return res.status(403).json({ error: 'Missing required CSRF verification header.' });
-  }
-  req.adminUser = user;
-  return next();
+  if (!cfg.configured) return res.status(503).json({ error: 'Admin authentication is not configured on this server.' });
+  try {
+    const user = await getAuthenticatedUser(req);
+    if (!user) return res.status(401).json({ error: 'Authentication required or helper account disabled.' });
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('x-zubeen-admin') !== '1') return res.status(403).json({ error: 'Missing required CSRF verification header.' });
+    req.adminUser = user;
+    return next();
+  } catch { return res.status(503).json({ error: 'Could not verify the administrator session.' }); }
 }
 
 function requireRole(allowedRoles) {
@@ -532,14 +536,14 @@ app.get('/api/market-data', async (_req, res) => {
 // ========================
 // ADMIN AUTHENTICATION API
 // ========================
-app.get('/api/admin/auth/status', (req, res) => {
+app.get('/api/admin/auth/status', async (req, res) => {
   const cfg = getAuthConfig();
-  const user = getAuthenticatedUser(req);
+  const user = await getAuthenticatedUser(req);
   res.json({
     configured: cfg.configured,
     authenticated: Boolean(user),
     totpRequired: cfg.totpRequired,
-    user: user ? { email: user.email, role: user.role } : null,
+    user: user ? { email: user.email, id: user.id || null, displayName: user.displayName || null, role: user.role } : null,
     integrations: {
       adminAuth: cfg.configured,
       twoFactorTotp: cfg.totpRequired,
@@ -547,6 +551,29 @@ app.get('/api/admin/auth/status', (req, res) => {
       persistentDiskStore: true
     }
   });
+});
+
+app.post('/api/admin/auth/helper-login', async (req, res) => {
+  const cfg = getAuthConfig();
+  if (!cfg.configured) return res.status(503).json({ error: 'Administrator authentication is not configured.' });
+  const ip = req.ip || 'unknown';
+  const throttle = checkLoginThrottle(ip);
+  if (!throttle.allowed) return res.status(429).json({ error: `Too many failed attempts. Try again in ${throttle.retryAfterSec}s.` });
+  const id = String(req.body.id || '').trim().toUpperCase();
+  const password = String(req.body.password || '');
+  const account = (await readHelperAccounts()).find(row => row.id === id && row.active === true);
+  if (!account || !verifyPassword(password, account.passwordHash, '')) {
+    recordFailedLogin(ip);
+    await appendLoginHistory({ email: id || 'helper', role: 'helper', outcome: 'failed_credentials', ip, userAgent: req.get('user-agent') || '' });
+    return res.status(401).json({ error: 'Invalid helper ID or password, or account is suspended.' });
+  }
+  clearLoginThrottle(ip);
+  const token = signSessionToken({ email: account.id, helperId: account.id, role: account.role }, cfg.sessionSecret);
+  const isHttps = req.protocol === 'https' || req.get('x-forwarded-proto') === 'https';
+  res.cookie(SESSION_COOKIE, token, { httpOnly: true, sameSite: isHttps ? 'none' : 'lax', secure: isHttps, path: '/', maxAge: 8 * 60 * 60 * 1000 });
+  await appendLoginHistory({ email: account.id, role: account.role, outcome: 'success', ip, userAgent: req.get('user-agent') || '' });
+  await appendAuditLog({ actor: account.id, role: account.role, action: 'helper.login', target: account.id, detail: 'Helper signed in', ip });
+  return res.json({ authenticated: true, user: { email: account.id, id: account.id, displayName: account.displayName, role: account.role } });
 });
 
 app.post('/api/admin/auth/login', async (req, res) => {
@@ -627,7 +654,7 @@ app.post('/api/admin/auth/github/complete', async (req, res) => {
 
 app.post('/api/admin/auth/logout', async (req, res) => {
   const cfg = getAuthConfig();
-  const user = getAuthenticatedUser(req);
+  const user = await getAuthenticatedUser(req);
   if (user && cfg.configured) {
     await revokeSessionToken(user.token, cfg.sessionSecret);
     await appendLoginHistory({ email: user.email, role: user.role, outcome: 'logout', ip: req.ip, userAgent: req.get('user-agent') || '' });
@@ -643,6 +670,46 @@ app.post('/api/admin/auth/logout', async (req, res) => {
 });
 
 // ========================
+// Super Admin only: helper account lifecycle management.
+app.get('/api/admin/helpers', requireAdminAuth, requireRole(['super_admin']), async (_req, res) => {
+  const accounts = await readHelperAccounts();
+  return res.json({ items: accounts.map(({ id, displayName, role, active, createdAt, updatedAt }) => ({ id, displayName, role, active, createdAt, updatedAt })) });
+});
+app.post('/api/admin/helpers', requireAdminAuth, requireRole(['super_admin']), async (req, res) => {
+  const displayName = String(req.body.displayName || '').trim().slice(0, 80);
+  const password = String(req.body.password || '');
+  const role = String(req.body.role || 'support_helper');
+  if (!displayName || password.length < 12 || !HELPER_ROLES.includes(role)) return res.status(400).json({ error: 'Provide a name, a password of at least 12 characters, and a valid helper permission.' });
+  const accounts = await readHelperAccounts();
+  let id;
+  do { id = `ZG-HLP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`; } while (accounts.some(row => row.id === id));
+  const salt = crypto.randomBytes(16).toString('hex');
+  const digest = crypto.scryptSync(password, salt, 64).toString('hex');
+  const now = new Date().toISOString();
+  accounts.push({ id, displayName, role, active: true, passwordHash: `scrypt$${salt}$${digest}`, createdAt: now, updatedAt: now });
+  await writeJsonAtomic(HELPER_ACCOUNTS_FILE, accounts);
+  await appendAuditLog({ actor: req.adminUser.email, role: req.adminUser.role, action: 'helper.created', target: id, detail: `Created ${role} account`, ip: req.ip });
+  return res.status(201).json({ item: { id, displayName, role, active: true, createdAt: now } });
+});
+app.patch('/api/admin/helpers/:id', requireAdminAuth, requireRole(['super_admin']), async (req, res) => {
+  const id = String(req.params.id || '').toUpperCase();
+  const accounts = await readHelperAccounts();
+  const account = accounts.find(row => row.id === id);
+  if (!account) return res.status(404).json({ error: 'Helper account not found.' });
+  if (typeof req.body.active === 'boolean') account.active = req.body.active;
+  if (typeof req.body.password === 'string' && req.body.password) {
+    if (req.body.password.length < 12) return res.status(400).json({ error: 'Password must contain at least 12 characters.' });
+    const salt = crypto.randomBytes(16).toString('hex');
+    account.passwordHash = `scrypt$${salt}$${crypto.scryptSync(req.body.password, salt, 64).toString('hex')}`;
+  }
+  if (typeof req.body.displayName === 'string') account.displayName = req.body.displayName.trim().slice(0, 80);
+  if (HELPER_ROLES.includes(req.body.role)) account.role = req.body.role;
+  account.updatedAt = new Date().toISOString();
+  await writeJsonAtomic(HELPER_ACCOUNTS_FILE, accounts);
+  await appendAuditLog({ actor: req.adminUser.email, role: req.adminUser.role, action: 'helper.updated', target: id, detail: `Updated helper account; active=${account.active}`, ip: req.ip });
+  return res.json({ item: { id, displayName: account.displayName, role: account.role, active: account.active, updatedAt: account.updatedAt } });
+});
+
 // PROTECTED ADMIN APIs
 // ========================
 app.get('/api/admin/overview', requireAdminAuth, async (_req, res) => {
@@ -690,6 +757,7 @@ app.get('/api/admin/submissions', requireAdminAuth, async (req, res) => {
   const q = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
 
   let items = await listSubmissions();
+  if (req.adminUser.role === 'support_helper') items = items.filter(i => i.category === 'support');
   if (['community', 'contact', 'support'].includes(category)) {
     items = items.filter(i => i.category === category);
   }
@@ -706,7 +774,7 @@ app.get('/api/admin/submissions', requireAdminAuth, async (req, res) => {
   res.json({ items });
 });
 
-app.patch('/api/admin/submissions/:id', requireAdminAuth, requireRole(['super_admin', 'moderator']), async (req, res) => {
+app.patch('/api/admin/submissions/:id', requireAdminAuth, requireRole(['super_admin', 'moderator', 'support_helper']), async (req, res) => {
   const id = String(req.params.id || '');
   const nextStatus = req.body.status;
   const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 1500) : '';
@@ -879,7 +947,7 @@ function isSafeHttpOrRelativeUrl(val) {
   }
 }
 
-app.put('/api/admin/website', requireAdminAuth, requireRole(['super_admin', 'moderator']), async (req, res) => {
+app.put('/api/admin/website', requireAdminAuth, requireRole(['super_admin', 'moderator', 'editor_helper']), async (req, res) => {
   const section = String(req.body.section || '');
   const allowed = {
     homepage: 'homepage.json',
@@ -887,7 +955,7 @@ app.put('/api/admin/website', requireAdminAuth, requireRole(['super_admin', 'mod
     gallery: 'gallery.json',
     faq: 'faq.json'
   };
-  if (!allowed[section] || !req.body.data || typeof req.body.data !== 'object') {
+  if ((req.adminUser.role === 'editor_helper' && !['homepage', 'gallery', 'faq', 'announcements'].includes(section)) || !allowed[section] || !req.body.data || typeof req.body.data !== 'object') {
     return res.status(400).json({ error: 'Invalid website content section or payload.' });
   }
   if (section === 'homepage') {
