@@ -826,12 +826,18 @@ app.get('/api/admin/overview', requireAdminAuth, async (_req, res) => {
     const start = new Date(end.getTime()-7*86400000);
     return communityRows.filter(s=>{const t=Date.parse(s.createdAt||'');return Number.isFinite(t)&&t>=start.getTime()&&t<end.getTime();}).length;
   });
+  const monthlyGrowth = Array.from({length:6},(_,i)=>{
+    const monthStart = new Date(now.getFullYear(), now.getMonth()-(5-i), 1);
+    const monthEnd = new Date(now.getFullYear(), now.getMonth()-(4-i), 1);
+    return communityRows.filter(s=>{const t=Date.parse(s.createdAt||'');return Number.isFinite(t)&&t>=monthStart.getTime()&&t<monthEnd.getTime();}).length;
+  });
   const registrationGrowth = {
     today: communityRows.filter(s=>{const t=Date.parse(s.createdAt||'');return Number.isFinite(t)&&t>=startOfToday.getTime()&&t<startOfToday.getTime()+86400000;}).length,
     week: communityRows.filter(s=>{const t=Date.parse(s.createdAt||'');return Number.isFinite(t)&&t>=now.getTime()-7*86400000;}).length,
     month: communityRows.filter(s=>{const t=Date.parse(s.createdAt||'');return Number.isFinite(t)&&t>=new Date(now.getFullYear(),now.getMonth(),1).getTime();}).length,
     daily: dailyGrowth,
-    weekly: weeklyGrowth
+    weekly: weeklyGrowth,
+    monthly: monthlyGrowth
   };
   const pendingApprovals = communityRows.filter(s=>(s.approvalStatus||'pending')==='pending').length;
 
@@ -840,6 +846,7 @@ app.get('/api/admin/overview', requireAdminAuth, async (_req, res) => {
     registrations: submissions.filter(s => s.category === 'community').length,
     contacts: submissions.filter(s => s.category === 'contact').length,
     supportTotal: submissions.filter(s => s.category === 'support').length,
+    supportOpen: submissions.filter(s => s.category === 'support' && s.status !== 'resolved').length,
     openTickets: submissions.filter(s => s.status !== 'resolved').length,
     pending: submissions.filter(s => s.status === 'pending').length,
     inProgress: submissions.filter(s => s.status === 'in_progress').length,
