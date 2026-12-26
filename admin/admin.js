@@ -618,7 +618,17 @@
     const queue=el('section',{class:'marketing-card'},[el('div',{class:'marketing-card-head'},[el('h2',{text:'Content calendar & queue'}),el('span',{class:'marketing-data-source',text:posts.length+' ITEMS'})]),...(postRows.length?postRows:[el('p',{class:'marketing-note',text:'No posts yet. Create a draft or add a scheduled item.'})])]);
     const campaignName=field('CAMPAIGN NAME'),objective=field('OBJECTIVE'),campaignPlatform=el('select',null,['instagram','facebook','x','multi'].map(x=>el('option',{value:x,text:x.toUpperCase()}))),createCampaign=el('button',{type:'button',class:'marketing-btn marketing-btn-outline',text:'Create campaign'});createCampaign.addEventListener('click',async()=>{try{await api('/api/admin/marketing/campaigns',{method:'POST',body:JSON.stringify({name:campaignName.input.value,objective:objective.input.value,platform:campaignPlatform.value})});toast('Campaign created.');const fresh=await api('/api/admin/marketing');renderMarketingCentre(root,fresh);}catch(e){toast(e.message,true);}});
     const campaignPanel=el('section',{class:'marketing-card'},[el('p',{class:'marketing-eyebrow',text:'CAMPAIGN MANAGER'}),el('h2',{text:'Campaign workspace'}),el('div',{class:'marketing-campaign-form'},[campaignName.node,objective.node,el('div',{class:'field-group'},[el('label',{text:'CHANNEL'}),campaignPlatform])]),createCampaign,...(campaigns.length?campaigns.map(x=>el('div',{class:'marketing-campaign-row'},[el('strong',{text:x.name}),el('span',{text:x.platform.toUpperCase()+' · '+x.status.toUpperCase()})])):[el('p',{class:'marketing-note',text:'No campaigns created yet.'})])]);
-    root.replaceChildren(header,statGrid,el('div',{class:'marketing-grid'},[el('div',{class:'marketing-main-col'},[accountPanel,performance,el('div',{class:'marketing-channel-grid'},channelCards),metricPanel,postPanel,queue]),el('aside',{class:'marketing-side-col'},[campaignPanel,el('section',{class:'marketing-card marketing-reminder'},[el('span',{class:'marketing-reminder-icon',text:'✦'}),el('h3',{text:'Publish responsibly'}),el('p',{text:'This centre stores drafts and scheduling plans. It does not publish to Instagram, Facebook or X automatically. Connect approved platform APIs before enabling direct publishing.'})])])])]);
+    root.replaceChildren(header,statGrid,el('div',{class:'marketing-grid'},[
+      el('div',{class:'marketing-main-col'},[accountPanel,performance,el('div',{class:'marketing-channel-grid'},channelCards),metricPanel,postPanel,queue]),
+      el('aside',{class:'marketing-side-col'},[
+        campaignPanel,
+        el('section',{class:'marketing-card marketing-reminder'},[
+          el('span',{class:'marketing-reminder-icon',text:'✦'}),
+          el('h3',{text:'Publish responsibly'}),
+          el('p',{text:'This centre stores drafts and scheduling plans. It does not publish to Instagram, Facebook or X automatically. Connect approved platform APIs before enabling direct publishing.'})
+        ])
+      ])
+    ]));
   }
 
   function renderFinancialCentre(root,data){
