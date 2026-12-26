@@ -3,6 +3,7 @@
 
   const MODULES = {
     dashboard: 'Executive Dashboard',
+    intelligence: 'Executive Intelligence Dashboard',
     customers: 'Customer Management',
     inbox: 'Support Inbox',
     token: 'Token Monitor',
@@ -480,7 +481,9 @@
     // and keep all protected admin APIs locked (zero auth bypass, zero customer data exposed).
     if (!state.user) {
       try {
-        if (state.activeModule === 'dashboard') {
+        if (state.activeModule === 'intelligence') {
+          root.replaceChildren(buildLockedNotice('Executive Intelligence Locked', 'Community records, financial reports and operational activity require an authenticated administrator session.'));
+        } else if (state.activeModule === 'dashboard') {
           const [market, timer] = await Promise.all([
             fetchPublicJson('/api/market-data', { status: 'Unavailable' }),
             fetchPublicJson('/_data/launch-timer.json', { launch_date: '', launch_time: '20:00', status: 'idle' })
@@ -531,7 +534,11 @@
     }
 
     try {
-      if (state.activeModule === 'dashboard') {
+      if (state.activeModule === 'intelligence') {
+        const [ov, submissionsResult, financeResult] = await Promise.allSettled([api('/api/admin/overview'), api('/api/admin/submissions'), api('/api/admin/financial')]);
+        if (ov.status !== 'fulfilled') throw ov.reason;
+        renderExecutiveIntelligence(root, ov.value, submissionsResult.status === 'fulfilled' ? submissionsResult.value.items || [] : [], financeResult.status === 'fulfilled' ? financeResult.value : null);
+      } else if (state.activeModule === 'dashboard') {
         const ov = await api('/api/admin/overview');
         state.overview = ov;
         document.getElementById('badge-customers').textContent = String(ov.counts.total);
@@ -807,6 +814,100 @@
     ]);
 
     root.replaceChildren(connCard);
+  }
+
+  // ==================== EXECUTIVE INTELLIGENCE ====================
+  function renderExecutiveIntelligence(root, ov, submissions, finance) {
+    const counts = ov.counts || {};
+    const rows = Array.isArray(submissions) ? submissions : [];
+    const now = Date.now();
+    const since = days => now - days * 86400000;
+    const registrations = rows.filter(x => x.category === 'community');
+    const pendingApprovals = registrations.filter(x => (x.approvalStatus || 'pending') === 'pending').length;
+    const openSupport = rows.filter(x => x.category === 'support' && x.status !== 'resolved').length;
+    const inWindow = (days) => registrations.filter(x => {
+      const t = Date.parse(x.createdAt || '');
+      return Number.isFinite(t) && t >= since(days);
+    }).length;
+    const growth = [1, 7, 30].map(days => ({ days, value: inWindow(days) }));
+    const total = Number(counts.registrations ?? registrations.length);
+    const reports = finance?.reports || [];
+    const latest = reports.find(x => x.status === 'published') || null;
+    const alerts = [];
+    if (pendingApprovals) alerts.push({ level: 'warn', title: pendingApprovals + ' member approvals pending', detail: 'Community registrations awaiting review.' });
+    if (openSupport) alerts.push({ level: 'warn', title: openSupport + ' support requests open', detail: 'Unresolved support conversations need attention.' });
+    if (!latest) alerts.push({ level: 'info', title: 'No published monthly finance report', detail: 'Publish a reviewed monthly report in Financial Control Centre.' });
+    alerts.push({ level: 'info', title: 'Website analytics not connected', detail: 'Visitor and traffic metrics are unavailable until an analytics provider is connected.' });
+
+    const card = (label, value, sub, cls='') => el('section', { class: 'intel-stat '+cls }, [
+      el('span', { class: 'intel-label', text: label }),
+      el('strong', { class: 'intel-value', text: String(value) }),
+      el('small', { class: 'intel-sub', text: sub })
+    ]);
+    const header = el('section', { class: 'intel-hero' }, [
+      el('div', null, [
+        el('p', { class: 'intel-kicker', text: 'ZG / OPERATIONS INTELLIGENCE' }),
+        el('h2', { text: 'Executive Intelligence' }),
+        el('p', { text: 'A consolidated operational picture from saved community, support and finance records.' })
+      ]),
+      el('div', { class: 'intel-live' }, [el('i'), el('span', { text: 'LIVE DATA · IST' })])
+    ]);
+    const stats = el('div', { class: 'intel-stats' }, [
+      card('TOTAL COMMUNITY', total.toLocaleString('en-IN'), 'Persisted registrations'),
+      card('NEW TODAY', growth[0].value, 'Registrations in last 24 hours'),
+      card('NEW THIS WEEK', growth[1].value, 'Registrations in last 7 days'),
+      card('NEW THIS MONTH', growth[2].value, 'Registrations in last 30 days'),
+      card('PENDING APPROVALS', pendingApprovals, 'Awaiting Super Admin review', 'intel-warn'),
+      card('OPEN SUPPORT', openSupport, 'Unresolved support requests', 'intel-purple')
+    ]);
+    const chart = (title, periodDays) => {
+      const points = Array.from({length:7},(_,i)=>{
+        const start = now - (6-i)*periodDays/7*86400000;
+        const end = now - (5-i)*periodDays/7*86400000;
+        return registrations.filter(x=>{const t=Date.parse(x.createdAt||'');return Number.isFinite(t)&&t>=start&&t<end;}).length;
+      });
+      const max = Math.max(1,...points), width=360, height=118, pad=12;
+      const path = points.map((v,i)=>`${i?'L':'M'} ${pad+i*(width-2*pad)/6} ${height-pad-(v/max)*(height-2*pad)}`).join(' ');
+      const svg = svgEl('svg',{viewBox:'0 0 360 118',class:'intel-line',role:'img','aria-label':title+' registration trend'},[
+        svgEl('line',{x1:12,y1:106,x2:348,y2:106,stroke:'rgba(255,255,255,.12)'}),
+        svgEl('path',{d:path,fill:'none',stroke:'#c6ff45','stroke-width':'3','stroke-linecap':'round','stroke-linejoin':'round'}),
+        ...points.map((v,i)=>svgEl('circle',{cx:pad+i*(width-2*pad)/6,cy:height-pad-(v/max)*(height-2*pad),r:3.5,fill:'#c6ff45'}))
+      ]);
+      return el('section',{class:'intel-panel'},[
+        el('div',{class:'intel-panel-head'},[el('h3',{text:title}),el('span',{text:'REGISTRATIONS'})]),
+        svg,
+        el('div',{class:'intel-chart-foot'},[el('span',{text:'7 intervals'}),el('strong',{text:points.reduce((a,b)=>a+b,0)+' total'})])
+      ]);
+    };
+    const growthPanel=el('div',{class:'intel-grid-two'},[
+      chart('Daily growth · 7 days',7),
+      chart('Weekly growth · 30 days',30)
+    ]);
+    const financePanel=el('section',{class:'intel-panel'},[
+      el('div',{class:'intel-panel-head'},[el('h3',{text:'Financial overview'}),el('span',{text:finance?'SAVED RECORDS':'RESTRICTED'})]),
+      el('div',{class:'intel-finance-row'},[
+        el('div',null,[el('small',{text:'PUBLISHED MONTHLY REPORTS'}),el('strong',{text:String(reports.length)})]),
+        el('div',null,[el('small',{text:'LATEST REPORT'}),el('strong',{text:latest?.month||'Not published'})]),
+        el('div',null,[el('small',{text:'CREATOR FEES (SOL)'}),el('strong',{text:latest?String(latest.creatorFeesSol??0):'—'})])
+      ]),
+      el('p',{class:'intel-muted',text:finance?'Figures reflect published reports only. Open Financial Control Centre for report details.':'Your role cannot view finance records, or the finance service is unavailable.'})
+    ]);
+    const trafficPanel=el('section',{class:'intel-panel'},[
+      el('div',{class:'intel-panel-head'},[el('h3',{text:'Website traffic & visitors'}),el('span',{class:'intel-status-off',text:'NOT CONNECTED'})]),
+      el('div',{class:'intel-traffic-empty'},[el('strong',{text:'— Visitors'}),el('p',{text:'Connect Google Analytics 4 or another approved analytics source to display visitors, sessions, sources and page views. No traffic figures are being fabricated.'})])
+    ]);
+    const activity=Array.isArray(ov.recentActivity)?ov.recentActivity:[];
+    const activityPanel=el('section',{class:'intel-panel'},[
+      el('div',{class:'intel-panel-head'},[el('h3',{text:'Live project activity'}),el('span',{text:activity.length+' EVENTS'})]),
+      el('div',{class:'intel-activity'},activity.length?activity.slice(0,8).map(x=>el('div',{class:'intel-activity-row'},[
+        el('i'),el('div',null,[el('strong',{text:x.action||'Activity'}),el('p',{text:(x.detail||x.target||'System event')+' · '+(x.actor||'System')}),el('small',{text:x.at?new Date(x.at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):'Timestamp unavailable'})])
+      ])): [el('p',{class:'intel-muted',text:'No activity events have been recorded yet.'})])
+    ]);
+    const alertPanel=el('section',{class:'intel-panel'},[
+      el('div',{class:'intel-panel-head'},[el('h3',{text:'Important alerts & notifications'}),el('span',{text:alerts.length+' ITEMS'})]),
+      el('div',{class:'intel-alerts'},alerts.map(a=>el('div',{class:'intel-alert '+a.level},[el('i'),el('div',null,[el('strong',{text:a.title}),el('p',{text:a.detail})])])))
+    ]);
+    root.replaceChildren(header,stats,growthPanel,financePanel,trafficPanel,el('div',{class:'intel-grid-two'},[activityPanel,alertPanel]));
   }
 
   // ==================== 1. EXECUTIVE DASHBOARD ====================
