@@ -212,11 +212,13 @@ export function saveAdminSettings(patch) {
 // Full Backup & Restore Bundle
 export async function exportFullBackup(dataDir) {
   await ensurePrivateStore();
-  const [submissions, auditLogs, loginHistory, settings] = await Promise.all([
+  const [submissions, auditLogs, loginHistory, settings, financialSettings, financialLedger] = await Promise.all([
     readJson(FILES.submissions, []),
     readJson(FILES.auditLogs, []),
     readJson(FILES.loginHistory, []),
-    getAdminSettings()
+    getAdminSettings(),
+    readJson(path.join(PRIVATE_DIR, 'financial-settings.json'), null),
+    readJson(path.join(PRIVATE_DIR, 'financial-ledger.json'), null)
   ]);
   const cmsData = {};
   for (const file of ['homepage.json', 'announcements.json', 'gallery.json', 'faq.json', 'launch-timer.json', 'market-dashboard.json']) {
@@ -229,6 +231,8 @@ export async function exportFullBackup(dataDir) {
     auditLogs,
     loginHistory,
     settings,
+    financialSettings,
+    financialLedger,
     cmsData
   };
 }
@@ -241,6 +245,12 @@ export function restoreSubmissionsAndSettings(bundle) {
     }
     if (bundle.settings && typeof bundle.settings === 'object') {
       await writeJsonAtomic(FILES.settings, { ...DEFAULT_SETTINGS, ...bundle.settings, updatedAt: new Date().toISOString() });
+    }
+    if (bundle.financialSettings && typeof bundle.financialSettings === 'object') {
+      await writeJsonAtomic(path.join(PRIVATE_DIR, 'financial-settings.json'), bundle.financialSettings);
+    }
+    if (bundle.financialLedger && typeof bundle.financialLedger === 'object') {
+      await writeJsonAtomic(path.join(PRIVATE_DIR, 'financial-ledger.json'), bundle.financialLedger);
     }
   });
 }
