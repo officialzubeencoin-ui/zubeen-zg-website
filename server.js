@@ -813,6 +813,28 @@ app.get('/api/admin/overview', requireAdminAuth, async (_req, res) => {
     };
   }
 
+  const communityRows = submissions.filter(s => s.category === 'community');
+  const now = new Date();
+  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const dailyGrowth = Array.from({length:7},(_,i)=>{
+    const start = new Date(startOfToday.getTime() - (6-i)*86400000);
+    const end = new Date(start.getTime()+86400000);
+    return communityRows.filter(s=>{const t=Date.parse(s.createdAt||'');return Number.isFinite(t)&&t>=start.getTime()&&t<end.getTime();}).length;
+  });
+  const weeklyGrowth = Array.from({length:4},(_,i)=>{
+    const end = new Date(startOfToday.getTime() - (3-i)*7*86400000 + 86400000);
+    const start = new Date(end.getTime()-7*86400000);
+    return communityRows.filter(s=>{const t=Date.parse(s.createdAt||'');return Number.isFinite(t)&&t>=start.getTime()&&t<end.getTime();}).length;
+  });
+  const registrationGrowth = {
+    today: communityRows.filter(s=>{const t=Date.parse(s.createdAt||'');return Number.isFinite(t)&&t>=startOfToday.getTime()&&t<startOfToday.getTime()+86400000;}).length,
+    week: communityRows.filter(s=>{const t=Date.parse(s.createdAt||'');return Number.isFinite(t)&&t>=now.getTime()-7*86400000;}).length,
+    month: communityRows.filter(s=>{const t=Date.parse(s.createdAt||'');return Number.isFinite(t)&&t>=new Date(now.getFullYear(),now.getMonth(),1).getTime();}).length,
+    daily: dailyGrowth,
+    weekly: weeklyGrowth
+  };
+  const pendingApprovals = communityRows.filter(s=>(s.approvalStatus||'pending')==='pending').length;
+
   const counts = {
     total: submissions.length,
     registrations: submissions.filter(s => s.category === 'community').length,
@@ -826,6 +848,8 @@ app.get('/api/admin/overview', requireAdminAuth, async (_req, res) => {
 
   res.json({
     counts,
+    pendingApprovals,
+    registrationGrowth,
     timer,
     market: marketSnapshot,
     recentActivity: logs
