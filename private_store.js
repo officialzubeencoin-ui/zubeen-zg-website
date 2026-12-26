@@ -54,7 +54,7 @@ async function getFirestore() {
       return new Firestore({
         projectId,
         credentials,
-        databaseId: process.env.FIRESTORE_DATABASE_ID || '(default)',
+        databaseId: process.env.FIRESTORE_DATABASE_ID || 'ai-studio-zubeenzgwebsite-9cb50f13-c6f7-4ce1-9af4-ec45c2b3acda',
         ignoreUndefinedProperties: true
       });
     })().catch(err => { firestorePromise = null; throw err; });
