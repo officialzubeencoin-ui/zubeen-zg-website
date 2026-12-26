@@ -114,7 +114,16 @@ function getAuthConfig() {
 }
 
 const HELPER_ACCOUNTS_FILE = path.join(path.dirname(DATA_DIR), 'private_data', 'helper-accounts.json');
-const HELPER_ROLES = ['helper'];
+const STAFF_ROLES_FILE = path.join(path.dirname(DATA_DIR), 'private_data', 'staff-roles.json');
+const STAFF_MODULES = ['dashboard','customers','inbox','token','launch','website','security','team','finance'];
+const DEFAULT_STAFF_ROLES = [
+{id:'support_agent',name:'Support Agent',permissions:{dashboard:'read',customers:'read',inbox:'write',token:'none',launch:'none',website:'none',security:'none',team:'none',finance:'none'}},
+{id:'community_manager',name:'Community Manager',permissions:{dashboard:'read',customers:'write',inbox:'write',token:'read',launch:'read',website:'none',security:'none',team:'none',finance:'none'}},
+{id:'content_editor',name:'Content Editor',permissions:{dashboard:'read',customers:'none',inbox:'none',token:'read',launch:'none',website:'write',security:'none',team:'none',finance:'none'}},
+{id:'finance_manager',name:'Finance Manager',permissions:{dashboard:'read',customers:'none',inbox:'none',token:'read',launch:'none',website:'none',security:'none',team:'none',finance:'write'}},
+{id:'helper',name:'Staff Helper',permissions:{dashboard:'read',customers:'read',inbox:'write',token:'none',launch:'none',website:'read',security:'none',team:'none',finance:'none'}}];
+async function readStaffRoles(){const rows=await readJson(STAFF_ROLES_FILE,null);return Array.isArray(rows)&&rows.length?rows:DEFAULT_STAFF_ROLES;}
+function staffModuleForPath(p){if(/^\\/api\\/admin\\/(helpers|roles)/.test(p))return'team';if(/^\\/api\\/admin\\/financial/.test(p))return'finance';if(/^\\/api\\/admin\\/security/.test(p))return'security';if(/^\\/api\\/admin\\/(submissions|customers)/.test(p))return'customers';if(/^\\/api\\/admin\\/(inbox|support)/.test(p))return'inbox';if(/^\\/api\\/admin\\/(market|token)/.test(p))return'token';if(/^\\/api\\/admin\\/(launch|timer)/.test(p))return'launch';if(/^\\/api\\/admin\\/(website|homepage|announcements|gallery|faq)/.test(p))return'website';if(/^\\/api\\/admin\\/overview/.test(p))return'dashboard';return null;}
 async function readHelperAccounts() {
   const rows = await readJson(HELPER_ACCOUNTS_FILE, []);
   return Array.isArray(rows) ? rows : [];
@@ -142,6 +151,10 @@ async function requireAdminAuth(req, res, next) {
     if (!user) return res.status(401).json({ error: 'Authentication required or helper account disabled.' });
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('x-zubeen-admin') !== '1') return res.status(403).json({ error: 'Missing required CSRF verification header.' });
     req.adminUser = user;
+    if(user.role!=='super_admin'){
+      const mod=staffModuleForPath(req.path);
+      if(mod){const account=user.id?(await readHelperAccounts()).find(x=>x.id===user.id):null;const roles=await readStaffRoles();const role=roles.find(x=>x.id===account?.role);const perm=role?.permissions?.[mod]||'none';const allowed=['GET','HEAD','OPTIONS'].includes(req.method)?['read','write']:['write'];if(!allowed.includes(perm))return res.status(403).json({error:'Your staff role does not have permission for this module/action.'});}
+    }
     return next();
   } catch { return res.status(503).json({ error: 'Could not verify the administrator session.' }); }
 }
@@ -749,45 +762,13 @@ app.post('/api/admin/auth/logout', async (req, res) => {
 });
 
 // ========================
-// Super Admin only: helper account lifecycle management.
-app.get('/api/admin/helpers', requireAdminAuth, requireRole(['super_admin']), async (_req, res) => {
-  const accounts = await readHelperAccounts();
-  return res.json({ items: accounts.map(({ id, displayName, role, active, createdAt, updatedAt }) => ({ id, displayName, role, active, createdAt, updatedAt })) });
-});
-app.post('/api/admin/helpers', requireAdminAuth, requireRole(['super_admin']), async (req, res) => {
-  const displayName = String(req.body.displayName || '').trim().slice(0, 80);
-  const password = String(req.body.password || '');
-  const role = String(req.body.role || 'support_helper');
-  if (!displayName || password.length < 12 || !HELPER_ROLES.includes(role)) return res.status(400).json({ error: 'Provide a name, a password of at least 12 characters, and a valid helper permission.' });
-  const accounts = await readHelperAccounts();
-  let id;
-  do { id = `ZG-HLP-${crypto.randomBytes(3).toString('hex').toUpperCase()}`; } while (accounts.some(row => row.id === id));
-  const salt = crypto.randomBytes(16).toString('hex');
-  const digest = crypto.scryptSync(password, salt, 64).toString('hex');
-  const now = new Date().toISOString();
-  accounts.push({ id, displayName, role, active: true, passwordHash: `scrypt$${salt}$${digest}`, createdAt: now, updatedAt: now });
-  await writeJsonAtomic(HELPER_ACCOUNTS_FILE, accounts);
-  await appendAuditLog({ actor: req.adminUser.email, role: req.adminUser.role, action: 'helper.created', target: id, detail: `Created ${role} account`, ip: req.ip });
-  return res.status(201).json({ item: { id, displayName, role, active: true, createdAt: now } });
-});
-app.patch('/api/admin/helpers/:id', requireAdminAuth, requireRole(['super_admin']), async (req, res) => {
-  const id = String(req.params.id || '').toUpperCase();
-  const accounts = await readHelperAccounts();
-  const account = accounts.find(row => row.id === id);
-  if (!account) return res.status(404).json({ error: 'Helper account not found.' });
-  if (typeof req.body.active === 'boolean') account.active = req.body.active;
-  if (typeof req.body.password === 'string' && req.body.password) {
-    if (req.body.password.length < 12) return res.status(400).json({ error: 'Password must contain at least 12 characters.' });
-    const salt = crypto.randomBytes(16).toString('hex');
-    account.passwordHash = `scrypt$${salt}$${crypto.scryptSync(req.body.password, salt, 64).toString('hex')}`;
-  }
-  if (typeof req.body.displayName === 'string') account.displayName = req.body.displayName.trim().slice(0, 80);
-  if (HELPER_ROLES.includes(req.body.role)) account.role = req.body.role;
-  account.updatedAt = new Date().toISOString();
-  await writeJsonAtomic(HELPER_ACCOUNTS_FILE, accounts);
-  await appendAuditLog({ actor: req.adminUser.email, role: req.adminUser.role, action: 'helper.updated', target: id, detail: `Updated helper account; active=${account.active}`, ip: req.ip });
-  return res.json({ item: { id, displayName: account.displayName, role: account.role, active: account.active, updatedAt: account.updatedAt } });
-});
+// Super Admin only: role and staff lifecycle management.
+app.get('/api/admin/roles',requireAdminAuth,requireRole(['super_admin']),async(_req,res)=>res.json({items:await readStaffRoles(),modules:STAFF_MODULES}));
+app.post('/api/admin/roles',requireAdminAuth,requireRole(['super_admin']),async(req,res)=>{const name=String(req.body.name||'').trim().slice(0,60);if(!name)return res.status(400).json({error:'Role name is required.'});const roles=await readStaffRoles();const id=String(req.body.id||name.toLowerCase().replace(/[^a-z0-9]+/g,'_')).replace(/[^a-z0-9_]/g,'').slice(0,40);if(!id||roles.some(x=>x.id===id))return res.status(409).json({error:'Role already exists or ID is invalid.'});const permissions={};for(const k of STAFF_MODULES){const v=req.body.permissions?.[k];permissions[k]=['none','read','write'].includes(v)?v:'none';}const item={id,name,permissions,createdAt:new Date().toISOString()};roles.push(item);await writeJsonAtomic(STAFF_ROLES_FILE,roles);await appendAuditLog({actor:req.adminUser.email,role:req.adminUser.role,action:'staff.role.created',target:id,detail:'Created custom role '+name,ip:req.ip});return res.status(201).json({item});});
+app.patch('/api/admin/roles/:id',requireAdminAuth,requireRole(['super_admin']),async(req,res)=>{const roles=await readStaffRoles(),role=roles.find(x=>x.id===req.params.id);if(!role)return res.status(404).json({error:'Role not found.'});if(req.body.permissions)for(const k of STAFF_MODULES){const v=req.body.permissions[k];if(['none','read','write'].includes(v))role.permissions[k]=v;}role.updatedAt=new Date().toISOString();await writeJsonAtomic(STAFF_ROLES_FILE,roles);await appendAuditLog({actor:req.adminUser.email,role:req.adminUser.role,action:'staff.role.updated',target:role.id,detail:'Updated module permissions',ip:req.ip});return res.json({item:role});});
+app.get('/api/admin/helpers',requireAdminAuth,requireRole(['super_admin']),async(_req,res)=>{const [accounts,roles]=await Promise.all([readHelperAccounts(),readStaffRoles()]);return res.json({items:accounts.map(({id,displayName,role,active,createdAt,updatedAt,idType})=>({id,displayName,role,roleName:roles.find(x=>x.id===role)?.name||role,active,createdAt,updatedAt,idType})),roles});});
+app.post('/api/admin/helpers',requireAdminAuth,requireRole(['super_admin']),async(req,res)=>{const displayName=String(req.body.displayName||'').trim().slice(0,80),password=String(req.body.password||''),role=String(req.body.role||'helper'),idType=String(req.body.idType||'ZG-HLP').toUpperCase(),customId=String(req.body.customId||'').trim().toUpperCase();if(!displayName||password.length<12)return res.status(400).json({error:'Provide a name and password of at least 12 characters.'});if(!(await readStaffRoles()).some(x=>x.id===role))return res.status(400).json({error:'Select a valid role.'});const accounts=await readHelperAccounts();let id;if(customId){if(!/^[A-Z0-9][A-Z0-9_-]{2,39}$/.test(customId))return res.status(400).json({error:'Custom ID must be 3–40 letters, numbers, hyphens or underscores.'});id=customId;}else{if(!['ZG-HLP','ZG-SUP','ZG-COM','ZG-CNT','ZG-FIN','ZG-OPS'].includes(idType))return res.status(400).json({error:'Invalid staff ID type.'});do{id=idType+'-'+crypto.randomBytes(3).toString('hex').toUpperCase();}while(accounts.some(x=>x.id===id));}if(accounts.some(x=>x.id===id))return res.status(409).json({error:'Staff ID already exists.'});const salt=crypto.randomBytes(16).toString('hex'),hash=crypto.scryptSync(password,salt,64).toString('hex'),now=new Date().toISOString();accounts.push({id,displayName,role,active:true,idType,passwordHash:`scrypt$${salt}$${hash}`,createdAt:now,updatedAt:now});await writeJsonAtomic(HELPER_ACCOUNTS_FILE,accounts);await appendAuditLog({actor:req.adminUser.email,role:req.adminUser.role,action:'helper.created',target:id,detail:'Created '+role+' account',ip:req.ip});return res.status(201).json({item:{id,displayName,role,active:true,idType,createdAt:now,passwordPolicy:'non-expiring; resettable by Super Admin'}});});
+app.patch('/api/admin/helpers/:id',requireAdminAuth,requireRole(['super_admin']),async(req,res)=>{const id=String(req.params.id||'').toUpperCase(),accounts=await readHelperAccounts(),account=accounts.find(x=>x.id===id);if(!account)return res.status(404).json({error:'Staff account not found.'});if(typeof req.body.active==='boolean')account.active=req.body.active;if(typeof req.body.password==='string'&&req.body.password){if(req.body.password.length<12)return res.status(400).json({error:'Password must contain at least 12 characters.'});const salt=crypto.randomBytes(16).toString('hex');account.passwordHash=`scrypt$${salt}$${crypto.scryptSync(req.body.password,salt,64).toString('hex')}`;}if(typeof req.body.displayName==='string')account.displayName=req.body.displayName.trim().slice(0,80);if(typeof req.body.role==='string'){if(!(await readStaffRoles()).some(x=>x.id===req.body.role))return res.status(400).json({error:'Invalid staff role.'});account.role=req.body.role;}account.updatedAt=new Date().toISOString();await writeJsonAtomic(HELPER_ACCOUNTS_FILE,accounts);await appendAuditLog({actor:req.adminUser.email,role:req.adminUser.role,action:'helper.updated',target:id,detail:'Updated staff account; active='+account.active,ip:req.ip});return res.json({item:{id,displayName:account.displayName,role:account.role,active:account.active,updatedAt:account.updatedAt}});});
 
 // PROTECTED ADMIN APIs
 // ========================
