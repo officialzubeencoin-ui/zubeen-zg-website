@@ -10,7 +10,8 @@
     website: 'Website Management',
     security: 'Security Centre',
     settings: 'Settings',
-    team: 'Team Access'
+    team: 'Team Access',
+    finance: 'Financial Control Centre'
   };
 
   const state = {
@@ -524,6 +525,8 @@
           ]);
           state.websiteData = { homepage, announcements, gallery, faq, collaborators };
           renderWebsiteManagement(root);
+        } else if (state.activeModule === 'finance') {
+          root.replaceChildren(buildLockedNotice('Financial Control Centre Locked', 'Wallet settings, fee records and monthly reports require an authenticated administrator session.'));
         } else if (state.activeModule === 'security') {
           renderLockedSecurityCentre(root);
         } else if (state.activeModule === 'settings') {
@@ -574,6 +577,9 @@
       } else if (state.activeModule === 'team') {
         const data = await api('/api/admin/helpers');
         renderTeamAccess(root, data.items || []);
+      } else if (state.activeModule === 'finance') {
+        const data = await api('/api/admin/financial');
+        renderFinancialCentre(root, data);
       }
     } catch (err) {
       root.replaceChildren(el('div', { class: 'notice-panel notice-warn' }, [
@@ -581,6 +587,32 @@
         el('p', { text: err.message })
       ]));
     }
+  }
+
+
+  function renderFinancialCentre(root,data){
+    const s=data.settings||{},a=s.allocation||{creator:40,operations:30,marketing:20,community:10},canManage=Boolean(data.canManage);
+    const field=(label,value,type)=>{const input=el('input',{type:type||'text',value:value==null?'':String(value)});return {node:el('div',{class:'field-group'},[el('label',{text:label}),input]),input};};
+    const card=(title,body)=>el('section',{class:'panel-card finance-card'},[el('h2',{class:'panel-title',text:title}),body]);
+    const creator=field('Creator fee wallet public address',s.creatorWallet),treasury=field('Project treasury public address',s.treasuryWallet),alloc={};
+    const allocNodes=['creator','operations','marketing','community'].map(k=>{const f=field(k+' allocation (%)',a[k],'number');f.input.min='0';f.input.max='100';f.input.step='1';alloc[k]=f.input;return f.node;});
+    const save=el('button',{type:'button',class:'btn-gold',text:'Save wallet settings',disabled:!canManage});
+    save.addEventListener('click',async()=>{save.disabled=true;try{const r=await api('/api/admin/financial/settings',{method:'PUT',body:JSON.stringify({creatorWallet:creator.input.value.trim(),treasuryWallet:treasury.input.value.trim(),allocation:Object.fromEntries(Object.entries(alloc).map(([k,v])=>[k,Number(v.value)]))})});toast('Financial settings saved.');renderFinancialCentre(root,{...data,settings:r.settings});}catch(e){toast(e.message,true);save.disabled=false;}});
+    const wallets=card('Wallets & Fee Allocation',el('div',{class:'finance-form-grid'},[creator.node,treasury.node,...allocNodes,el('p',{class:'panel-desc',text:'Use public Solana addresses only. Creator and treasury addresses must differ. Allocation must total 100%. Private keys and recovery phrases are never requested.'}),el('div',{class:'action-row'},[save])]));
+    const kind=el('select',null,[el('option',{value:'fee_receipt',text:'Creator fee receipt'}),el('option',{value:'expense',text:'Project expense'})]),category=el('select',null,['operations','marketing','community','other'].map(k=>el('option',{value:k,text:k})));
+    const amount=field('Amount','0','number');amount.input.min='0.000000001';amount.input.step='any';const currency=el('select',null,['SOL','INR','USD'].map(k=>el('option',{value:k,text:k})));
+    const date=field('Date (YYYY-MM-DD)',new Date().toISOString().slice(0,10)),description=field('Description / source',''),signature=field('Solana transaction signature (optional)','');
+    const categoryWrap=el('div',{class:'field-group'},[el('label',{text:'Expense category'}),category]);categoryWrap.hidden=true;kind.addEventListener('change',()=>{categoryWrap.hidden=kind.value!=='expense';});
+    const add=el('button',{type:'button',class:'btn-gold',text:'Record entry',disabled:!canManage});add.addEventListener('click',async()=>{add.disabled=true;try{await api('/api/admin/financial/entries',{method:'POST',body:JSON.stringify({kind:kind.value,category:category.value,amount:Number(amount.input.value),currency:currency.value,date:date.input.value,description:description.input.value,signature:signature.input.value})});toast('Entry recorded and audit-logged.');renderFinancialCentre(root,await api('/api/admin/financial'));}catch(e){toast(e.message,true);add.disabled=false;}});
+    const entryCard=card('Record Verified Fees & Expenses',el('div',{class:'finance-form-grid'},[el('div',{class:'field-group'},[el('label',{text:'Entry type'}),kind]),categoryWrap,amount.node,el('div',{class:'field-group'},[el('label',{text:'Currency'}),currency]),date.node,description.node,signature.node,el('p',{class:'panel-desc',text:'Manual entries must be reconciled against platform records and receipts. SOL, INR and USD are reported separately; no live balance or profit is inferred.'}),el('div',{class:'action-row'},[add])]));
+    const month=field('Reporting month (YYYY-MM)',new Date().toISOString().slice(0,7)),notes=field('Report notes','');
+    const publish=el('button',{type:'button',class:'btn-gold',text:'Publish monthly report',disabled:!canManage});publish.addEventListener('click',async()=>{if(!await confirmAction('Publish monthly report','Publish '+month.input.value+' publicly? Published reports cannot be silently overwritten.'))return;publish.disabled=true;try{await api('/api/admin/financial/reports',{method:'POST',body:JSON.stringify({month:month.input.value,notes:notes.input.value})});toast('Monthly report published.');renderFinancialCentre(root,await api('/api/admin/financial'));}catch(e){toast(e.message,true);publish.disabled=false;}});
+    const reportCard=card('Monthly Report Publication',el('div',{class:'finance-form-grid'},[month.node,notes.node,el('p',{class:'panel-desc',text:'Creates a dated public snapshot from entries recorded for the selected month.'}),el('div',{class:'action-row'},[publish])]));
+    const entries=(data.entries||[]).slice(0,30),table=el('div',{class:'table-wrap'},[el('table',{class:'data-table'},[el('thead',null,[el('tr',null,['Date','Type','Description','Amount','Currency','Transaction'].map(t=>el('th',{text:t})))]),el('tbody',null,entries.map(r=>el('tr',null,[el('td',{text:r.date}),el('td',{text:r.kind==='fee_receipt'?'Creator fee':'Expense'}),el('td',{text:r.description}),el('td',{text:String(r.amount)}),el('td',{text:r.currency}),el('td',null,r.signature?el('a',{href:'https://explorer.solana.com/tx/'+encodeURIComponent(r.signature),target:'_blank',rel:'noopener',text:'View'}):'—')]))])]);
+    const ledger=card('Recent Ledger Entries ('+entries.length+')',table);
+    const reports=(data.reports||[]).map(r=>el('div',{class:'collection-card'},[el('div',{class:'panel-head'},[el('strong',{text:r.month}),el('span',{class:'status-pill status-ok',text:r.status})]),el('p',{class:'panel-desc',text:'Published '+fmtDate(r.publishedAt)+' · Creator fees '+r.creatorFeesSol+' SOL · '+r.entryCount+' source entries'})]));
+    const archive=card('Report Archive',reports.length?el('div',null,reports):el('p',{class:'panel-desc',text:'No monthly reports published yet.'}));
+    root.replaceChildren(el('div',{class:'notice-panel notice-warn'},[el('strong',{text:'Manual verification required'}),el('p',{text:'Only record confirmed creator-fee receipts and real expenses. Published reports are public snapshots. This module does not connect to wallet signing or infer balances.'})]),wallets,...(canManage?[entryCard,reportCard]:[]),ledger,archive,el('div',{class:'action-row'},[el('a',{class:'btn-secondary btn-sm',href:'/financial-transparency.html',target:'_blank',rel:'noopener',text:'Open public transparency page'})]));
   }
 
   function renderLockedDashboard(root, market, timer) {
