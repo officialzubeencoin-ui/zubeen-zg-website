@@ -9,7 +9,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=JetBrains+Mono:wght@400;500;600&family=Manrope:wght@600;700;800&display=swap">
-  <link rel="stylesheet" href="/admin/admin.css?v=20261227-eid1">
+  <link rel="stylesheet" href="/admin/admin.css?v=20261227-notify1">
 </head>
 <body>
   <div class="ambient-glow" aria-hidden="true"></div>
@@ -100,6 +100,7 @@
           <span class="nav-label">Executive Dashboard</span>
         </button>
         <button type="button" class="nav-item" data-module="intelligence"><span class="nav-code">00</span><span class="nav-label">Executive Intelligence</span><span class="nav-count">LIVE</span></button>
+        <button type="button" class="nav-item" data-module="notifications"><span class="nav-code">12</span><span class="nav-label">Notification Centre</span><span class="nav-count" id="badge-notifications" hidden>0</span></button>
         <button type="button" class="nav-item" data-module="customers">
           <span class="nav-code">02</span>
           <span class="nav-label">Customer Management</span>
@@ -165,6 +166,7 @@
           </div>
         </div>
         <div class="topbar-right">
+          <button id="notification-bell" type="button" class="notification-bell" aria-label="Open notifications"><span aria-hidden="true">♢</span><span id="notification-bell-count" class="notification-bell-count" hidden></span></button>
           <span id="live-clock" class="mono-pill" title="India Standard Time">IST --:--</span>
           <button id="refresh-module-btn" type="button" class="btn-secondary btn-sm">Refresh</button>
         </div>
