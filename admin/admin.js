@@ -527,6 +527,8 @@
           renderWebsiteManagement(root);
         } else if (state.activeModule === 'finance') {
           root.replaceChildren(buildLockedNotice('Financial Control Centre Locked', 'Wallet settings, fee records and monthly reports require an authenticated administrator session.'));
+        } else if (state.activeModule === 'marketing') {
+          root.replaceChildren(buildLockedNotice('Marketing & Social Media Locked', 'Campaign plans, content drafts and social metrics are protected and require an authenticated staff account with Marketing module access.'));
         } else if (state.activeModule === 'security') {
           renderLockedSecurityCentre(root);
         } else if (state.activeModule === 'settings') {
@@ -580,6 +582,9 @@
       } else if (state.activeModule === 'finance') {
         const data = await api('/api/admin/financial');
         renderFinancialCentre(root, data);
+      } else if (state.activeModule === 'marketing') {
+        const data = await api('/api/admin/marketing');
+        renderMarketingCentre(root, data);
       }
     } catch (err) {
       root.replaceChildren(el('div', { class: 'notice-panel notice-warn' }, [
@@ -589,6 +594,30 @@
     }
   }
 
+
+  function renderMarketingCentre(root,data){
+    const metrics=data.metrics||{},posts=data.posts||[],campaigns=data.campaigns||[],canManage=Boolean(data.canManage);
+    const field=(label,type='text',value='')=>{const input=el('input',{type,value:String(value??'')});return {input,node:el('div',{class:'field-group'},[el('label',{text:label}),input])};};
+    const metric=(platform,key)=>Number(metrics[platform]?.[key]||0);
+    const totalFollowers=['instagram','facebook','x'].reduce((n,p)=>n+metric(p,'followers'),0);
+    const kpis=[['TOTAL FOLLOWERS',totalFollowers.toLocaleString('en-IN'),'Combined manually entered'],['ACTIVE CAMPAIGNS',campaigns.filter(x=>x.status!=='archived').length,'Campaign workspace'],['CONTENT QUEUE',posts.filter(x=>x.status==='scheduled').length,'Scheduled items'],['DRAFT POSTS',posts.filter(x=>x.status==='draft').length,'Ready for review']];
+    const header=el('section',{class:'marketing-hero'},[el('div',{class:'marketing-hero-copy'},[el('p',{class:'marketing-eyebrow',text:'ZUBEEN GROWTH OPERATIONS'}),el('h1',{text:'Marketing Command Centre'}),el('p',{text:'Plan campaigns, organize content and track social performance in one workspace.'}),el('div',{class:'marketing-platform-pills'},['INSTAGRAM','FACEBOOK','X'].map(x=>el('span',{text:x})))]),el('div',{class:'marketing-hero-orbit'},[el('div',{class:'marketing-orbit-ring'}),el('div',{class:'marketing-orbit-core',text:'ZG'})])]);
+    const statGrid=el('div',{class:'marketing-kpis'},kpis.map(([label,value,sub])=>el('section',{class:'marketing-stat'},[el('span',{text:label}),el('strong',{text:String(value)}),el('small',{text:sub})])));
+    const chartBars=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'].map((m,i)=>el('div',{class:'marketing-bar-col'},[el('div',{class:'marketing-bar',style:'--bar:'+([22,34,29,48,42,65,55,72,58,82,68,94][i])+'%'}),el('small',{text:m})]));
+    const performance=el('section',{class:'marketing-card marketing-performance'},[el('div',{class:'marketing-card-head'},[el('div',null,[el('p',{class:'marketing-eyebrow',text:'AUDIENCE INSIGHTS'}),el('h2',{text:'Social performance overview'})]),el('span',{class:'marketing-data-source',text:data.metricsSource==='manually entered'?'MANUAL DATA':'NO LIVE CONNECTION'})]),el('div',{class:'marketing-chart'},chartBars),el('p',{class:'marketing-note',text:'Decorative planning visual only. No live analytics provider is connected; update platform metrics below to display verified account figures.'})]);
+    const channelCards=[['instagram','Instagram'],['facebook','Facebook'],['x','X']].map(([key,label])=>el('section',{class:'marketing-channel'},[el('div',{class:'marketing-channel-head'},[el('strong',{text:label}),el('span',{class:'marketing-channel-dot'})]),el('div',{class:'marketing-channel-numbers'},[['FOLLOWERS',metric(key,'followers')],['REACH',metric(key,'reach')],['ENGAGEMENT',metric(key,'engagement')+'%']].map(([k,v])=>el('div',null,[el('small',{text:k}),el('b',{text:String(v)}])))]),el('span',{class:'marketing-channel-status',text:'METRICS '+(data.metricsSource==='manually entered'?'UPDATED MANUALLY':'NOT CONNECTED')})]));
+    const metricsFields={};const metricInputs=['instagram','facebook','x'].map(p=>{const fs=['followers','reach','engagement'].map(k=>{const f=field(p.toUpperCase()+' '+k,'number',metric(p,k));f.input.min='0';f.input.step='any';metricsFields[p+'_'+k]=f.input;return f.node;});return el('div',{class:'marketing-metric-group'},[el('h3',{text:p.toUpperCase()}),...fs]);});
+    const saveMetrics=el('button',{type:'button',class:'marketing-btn',text:'Save social metrics',disabled:!canManage});saveMetrics.addEventListener('click',async()=>{try{const payload={};for(const p of ['instagram','facebook','x'])payload[p]={followers:Number(metricsFields[p+'_followers'].value),reach:Number(metricsFields[p+'_reach'].value),engagement:Number(metricsFields[p+'_engagement'].value)};await api('/api/admin/marketing/metrics',{method:'PUT',body:JSON.stringify(payload)});toast('Social metrics saved.');const fresh=await api('/api/admin/marketing');renderMarketingCentre(root,fresh);}catch(e){toast(e.message,true);}});
+    const metricPanel=el('section',{class:'marketing-card'},[el('div',{class:'marketing-card-head'},[el('h2',{text:'Social account metrics'}),el('span',{class:'marketing-data-source',text:'MANUAL ENTRY'})]),el('p',{class:'marketing-note',text:'Enter figures from your professional account insights. These are clearly labelled as manually entered until an official analytics integration is connected.'}),el('div',{class:'marketing-metrics-form'},metricInputs),saveMetrics]);
+    const postPlatform=el('select',null,['instagram','facebook','x'].map(x=>el('option',{value:x,text:x.toUpperCase()}))),postCaption=el('textarea',{rows:'4',placeholder:'Write your post caption…'}),postStatus=el('select',null,[el('option',{value:'draft',text:'Save as draft'}),el('option',{value:'scheduled',text:'Add to schedule'} )]),postDate=field('SCHEDULE DATE & TIME','datetime-local');
+    const savePost=el('button',{type:'button',class:'marketing-btn',text:'Save content'});savePost.addEventListener('click',async()=>{try{const r=await api('/api/admin/marketing/posts',{method:'POST',body:JSON.stringify({platform:postPlatform.value,caption:postCaption.value,status:postStatus.value,scheduledAt:postDate.input.value?new Date(postDate.input.value).toISOString():''})});toast('Content saved to '+r.item.status+' queue.');const fresh=await api('/api/admin/marketing');renderMarketingCentre(root,fresh);}catch(e){toast(e.message,true);}});
+    const postPanel=el('section',{class:'marketing-card'},[el('p',{class:'marketing-eyebrow',text:'CONTENT STUDIO'}),el('h2',{text:'Create social post'}),el('div',{class:'marketing-post-form'},[el('div',{class:'field-group'},[el('label',{text:'PLATFORM'}),postPlatform]),el('div',{class:'field-group'},[el('label',{text:'CAPTION'}),postCaption]),el('div',{class:'field-group'},[el('label',{text:'STATUS'}),postStatus]),postDate.node]),el('div',{class:'marketing-actions'},[savePost])]);
+    const postRows=posts.map(p=>el('article',{class:'marketing-post-row'},[el('div',{class:'marketing-post-badge',text:p.platform.toUpperCase()}),el('div',{class:'marketing-post-copy'},[el('strong',{text:p.caption.slice(0,130)}),el('small',{text:(p.status||'draft').toUpperCase()+' · '+(p.scheduledAt?new Date(p.scheduledAt).toLocaleString():'Not scheduled')})]),el('span',{class:'marketing-status',text:p.status.toUpperCase()})]));
+    const queue=el('section',{class:'marketing-card'},[el('div',{class:'marketing-card-head'},[el('h2',{text:'Content calendar & queue'}),el('span',{class:'marketing-data-source',text:posts.length+' ITEMS'})]),...(postRows.length?postRows:[el('p',{class:'marketing-note',text:'No posts yet. Create a draft or add a scheduled item.'})])]);
+    const campaignName=field('CAMPAIGN NAME'),objective=field('OBJECTIVE'),campaignPlatform=el('select',null,['instagram','facebook','x','multi'].map(x=>el('option',{value:x,text:x.toUpperCase()}))),createCampaign=el('button',{type:'button',class:'marketing-btn marketing-btn-outline',text:'Create campaign'});createCampaign.addEventListener('click',async()=>{try{await api('/api/admin/marketing/campaigns',{method:'POST',body:JSON.stringify({name:campaignName.input.value,objective:objective.input.value,platform:campaignPlatform.value})});toast('Campaign created.');const fresh=await api('/api/admin/marketing');renderMarketingCentre(root,fresh);}catch(e){toast(e.message,true);}});
+    const campaignPanel=el('section',{class:'marketing-card'},[el('p',{class:'marketing-eyebrow',text:'CAMPAIGN MANAGER'}),el('h2',{text:'Campaign workspace'}),el('div',{class:'marketing-campaign-form'},[campaignName.node,objective.node,el('div',{class:'field-group'},[el('label',{text:'CHANNEL'}),campaignPlatform])]),createCampaign,...(campaigns.length?campaigns.map(x=>el('div',{class:'marketing-campaign-row'},[el('strong',{text:x.name}),el('span',{text:x.platform.toUpperCase()+' · '+x.status.toUpperCase()})])):[el('p',{class:'marketing-note',text:'No campaigns created yet.'})])]);
+    root.replaceChildren(header,statGrid,el('div',{class:'marketing-grid'},[el('div',{class:'marketing-main-col'},[performance,el('div',{class:'marketing-channel-grid'},channelCards),metricPanel,postPanel,queue]),el('aside',{class:'marketing-side-col'},[campaignPanel,el('section',{class:'marketing-card marketing-reminder'},[el('span',{class:'marketing-reminder-icon',text:'✦'}),el('h3',{text:'Publish responsibly'}),el('p',{text:'This centre stores drafts and scheduling plans. It does not publish to Instagram, Facebook or X automatically. Connect approved platform APIs before enabling direct publishing.'})])])])]);
+  }
 
   function renderFinancialCentre(root,data){
     const s=data.settings||{},a=s.allocation||{creator:40,operations:30,marketing:20,community:10},canManage=Boolean(data.canManage);
@@ -1801,7 +1830,7 @@
   }
 
   function renderTeamAccess(root, helpers, audit = [], roles = []) {
-    const mods=[['dashboard','Executive Dashboard'],['customers','Community CRM'],['inbox','Support Inbox'],['token','Solana Monitor'],['launch','Launch Control'],['website','Website Management'],['security','Security Centre'],['team','Identity & Access'],['finance','Financial Control Centre']];
+    const mods=[['dashboard','Executive Dashboard'],['customers','Community CRM'],['inbox','Support Inbox'],['token','Solana Monitor'],['launch','Launch Control'],['website','Website Management'],['security','Security Centre'],['team','Identity & Access'],['finance','Financial Control Centre'],['marketing','Marketing & Social Media']];
     const active=helpers.filter(x=>x.active).length,suspended=helpers.length-active,field=(label,input)=>el('div',{class:'field-group'},[el('label',{text:label}),input]);
     const name=el('input',{type:'text',placeholder:'Staff member display name',maxlength:'80'}),password=el('input',{type:'password',placeholder:'Permanent password · min 12 characters',minlength:'12',autocomplete:'new-password'}),role=el('select',null,roles.map(x=>el('option',{value:x.id,text:x.name}))),idType=el('select',null,['ZG-HLP','ZG-SUP','ZG-COM','ZG-CNT','ZG-FIN','ZG-OPS','CUSTOM ID'].map(x=>el('option',{value:x,text:x}))),customId=el('input',{placeholder:'Optional exact custom ID'});
     const created=el('p',{class:'panel-desc iam-created',text:'Passwords do not expire automatically. Super Admin can reset them at any time.'}),create=el('button',{type:'button',class:'btn-gold',text:'＋ Create Staff Identity'});
