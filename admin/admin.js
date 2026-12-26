@@ -576,7 +576,7 @@
         renderSettings(root, data);
       } else if (state.activeModule === 'team') {
         const [data, security] = await Promise.all([api('/api/admin/helpers'), api('/api/admin/security').catch(() => ({ auditLogs: [] }))]);
-        renderTeamAccess(root, data.items || [], security.auditLogs || security.logs || []);
+        renderTeamAccess(root, data.items || [], security.auditLogs || security.logs || [], data.roles || []);
       } else if (state.activeModule === 'finance') {
         const data = await api('/api/admin/financial');
         renderFinancialCentre(root, data);
@@ -1800,65 +1800,22 @@
     ]);
   }
 
-  function renderTeamAccess(root, helpers, audit = []) {
-    const active = helpers.filter(x => x.active).length, suspended = helpers.length - active;
-    const field = (label, input) => el('div', { class: 'field-group' }, [el('label', { text: label }), input]);
-    const name = el('input', { type: 'text', placeholder: 'Staff member display name', maxlength: '80', autocomplete: 'off' });
-    const password = el('input', { type: 'password', placeholder: 'Temporary password · minimum 12 characters', minlength: '12', autocomplete: 'new-password' });
-    const created = el('p', { class: 'panel-desc iam-created', text: 'A unique staff ID will be generated after creation.' });
-    const createBtn = el('button', { type: 'button', class: 'btn-gold', text: '＋ Create Staff Identity' });
-    createBtn.addEventListener('click', async () => {
-      if (!name.value.trim() || password.value.length < 12) { toast('Enter a staff name and a password of at least 12 characters.', true); return; }
-      createBtn.disabled = true;
-      try {
-        const result = await api('/api/admin/helpers', { method: 'POST', body: JSON.stringify({ displayName: name.value.trim(), password: password.value, role: 'helper' }) });
-        created.textContent = 'New identity: ' + result.item.id + ' · Share the ID and password through a secure channel. The password cannot be viewed again.';
-        name.value = ''; password.value = ''; toast('Staff identity created and audit-logged.');
-        const [fresh, security] = await Promise.all([api('/api/admin/helpers'), api('/api/admin/security').catch(() => ({ auditLogs: [] }))]);
-        renderTeamAccess(root, fresh.items || [], security.auditLogs || security.logs || []);
-      } catch (err) { toast(err.message, true); } finally { createBtn.disabled = false; }
-    });
-    const summary = el('div', { class: 'iam-kpis' }, [
-      ['IDENTITIES', String(helpers.length), 'Registered staff accounts'],
-      ['ACTIVE AGENTS', String(active), 'Access currently enabled'],
-      ['SUSPENDED', String(suspended), 'Sign-in currently blocked'],
-      ['ACCESS MODEL', 'RBAC', 'Server-validated sessions']
-    ].map(([label, value, sub]) => el('section', { class: 'iam-kpi' }, [el('span', { class: 'iam-kpi-label', text: label }), el('strong', { class: 'iam-kpi-value', text: value }), el('small', { text: sub })])));
-    const agentNodes = [['SUPER ADMIN','Full authority','iam-node-gold'],['SUPPORT AGENT','Support inbox','iam-node-cyan'],['CONTENT AGENT','Website content','iam-node-violet'],['HELPER SESSION','Scoped access','iam-node-blue']];
-    const map = el('section', { class: 'panel-card iam-map-card' }, [
-      el('div', { class: 'iam-section-head' }, [el('div', null, [el('p', { class: 'iam-eyebrow', text: 'IDENTITIES & AGENTS · PRINCIPAL MAP' }), el('h2', { class: 'panel-title', text: 'Access topology' })]), el('span', { class: 'iam-live' }, [el('i'), ' SERVER AUTHENTICATED'])]),
-      el('div', { class: 'iam-agent-grid' }, agentNodes.map((n,i) => el('div', { class: 'iam-agent' }, [el('div', { class: 'iam-agent-icon '+n[2], text: ['♛','♙','✧','◈'][i] }),el('strong',{text:n[0]}),el('small',{text:n[1]})]))),
-      el('div', { class: 'iam-network' }, [el('div',{class:'iam-network-line'}),el('div',{class:'iam-network-core'},[el('span',{text:'ZG'}),el('small',{text:'IDENTITY GATEWAY'})]),el('div',{class:'iam-network-branches'},['SESSION AUTH','ROLE CHECK','ACCOUNT STATUS','AUDIT TRAIL'].map((x,i)=>el('div',{class:'iam-branch'},[el('i',{class:'iam-dot dot-'+i}),el('span',{text:x})])))]),
-      el('p',{class:'iam-footnote',text:'Illustrative access topology. Every protected action is checked by the server; this map does not grant permissions.'})
-    ]);
-    const permissionRows=[['Executive dashboard','View','View','—'],['Support inbox','View & update','View & update','—'],['Website content','Manage','Manage','—'],['Customer management','Manage','Restricted','—'],['Financial control','Manage','Restricted','—'],['Security & audit','Manage','Restricted','—'],['Staff identities','Manage','Restricted','—'],['Token / launch controls','Manage','Restricted','—']];
-    const governance=el('section',{class:'panel-card'},[
-      el('div',{class:'iam-section-head'},[el('div',null,[el('p',{class:'iam-eyebrow',text:'ACCESS GOVERNANCE'}),el('h2',{class:'panel-title',text:'Permission matrix'})]),el('span',{class:'iam-tag',text:'SERVER ENFORCED'})]),
-      el('div',{class:'table-wrap iam-table-wrap'},[el('table',{class:'data-table iam-table'},[el('thead',null,[el('tr',null,['MODULE / RESOURCE','SUPER ADMIN','STAFF HELPER','CUSTOM ROLE'].map(x=>el('th',{text:x})))]),el('tbody',null,permissionRows.map(row=>el('tr',null,row.map((cell,i)=>el('td',{class:i===0?'iam-resource':cell==='Restricted'?'iam-denied':cell==='Manage'||cell==='View & update'?'iam-allowed':'',text:cell})))) )])]),
-      el('p',{class:'iam-footnote',text:'Current helper permissions are fixed by server policy. Custom roles and per-module permission editing are not enabled in this version.'})
-    ]);
-    const createCard=el('section',{class:'panel-card iam-create-card'},[
-      el('div',{class:'iam-section-head'},[el('div',null,[el('p',{class:'iam-eyebrow',text:'PROVISIONING'}),el('h2',{class:'panel-title',text:'Create staff identity'})]),el('span',{class:'iam-tag iam-tag-gold',text:'SUPER ADMIN ONLY'})]),
-      el('p',{class:'panel-desc',text:'Create a separate login for a trusted team member. Passwords are stored as salted scrypt hashes and never displayed after creation.'}),
-      el('div',{class:'iam-form-grid'},[field('DISPLAY NAME',name),field('TEMPORARY PASSWORD',password)]),
-      el('div',{class:'iam-scope'},[el('span',{text:'ASSIGNED ACCESS'}),el('strong',{text:'Dashboard · Support Inbox · Website Content'})]),
-      el('div',{class:'action-row'},[createBtn]),created
-    ]);
-    const rows=helpers.map(item=>{
-      const status=el('span',{class:'status-pill '+(item.active?'status-ok':'status-failed'),text:item.active?'ACTIVE':'SUSPENDED'});
-      const toggle=el('button',{type:'button',class:'btn-secondary btn-sm',text:item.active?'Suspend':'Reactivate'});
-      toggle.addEventListener('click',async()=>{if(!await confirmAction(item.active?'Suspend staff identity':'Reactivate staff identity',item.id+' will '+(item.active?'lose access immediately.':'be allowed to sign in again.')))return;try{await api('/api/admin/helpers/'+encodeURIComponent(item.id),{method:'PATCH',body:JSON.stringify({active:!item.active})});const fresh=await api('/api/admin/helpers');renderTeamAccess(root,fresh.items||[],audit);toast(item.active?'Staff access suspended.':'Staff access restored.');}catch(err){toast(err.message,true);}});
-      const reset=el('button',{type:'button',class:'btn-secondary btn-sm',text:'Reset password'});
-      reset.addEventListener('click',async()=>{const next=window.prompt('Enter a new password (minimum 12 characters).');if(!next)return;try{await api('/api/admin/helpers/'+encodeURIComponent(item.id),{method:'PATCH',body:JSON.stringify({password:next})});toast('Password reset. Share it securely.');}catch(err){toast(err.message,true);}});
-      return el('tr',null,[el('td',{class:'mono-value',text:item.id}),el('td',null,[el('strong',{text:item.displayName}),el('small',{class:'iam-subcell',text:'Created '+fmtDate(item.createdAt)})]),el('td',{text:'Staff Helper'}),el('td',null,[status]),el('td',null,[el('div',{class:'action-row'},[toggle,reset])])]);
-    });
-    const accounts=el('section',{class:'panel-card'},[el('div',{class:'iam-section-head'},[el('div',null,[el('p',{class:'iam-eyebrow',text:'IDENTITY DIRECTORY'}),el('h2',{class:'panel-title',text:'Staff accounts'})]),el('span',{class:'iam-tag',text:helpers.length+' TOTAL'})]),el('div',{class:'table-wrap'},[el('table',{class:'data-table'},[el('thead',null,[el('tr',null,['STAFF ID','IDENTITY','ROLE','STATUS','ACTIONS'].map(x=>el('th',{text:x})))]),el('tbody',null,rows.length?rows:[el('tr',null,[el('td',{colspan:'5',text:'No staff identities created yet.'})])])])])]);
-    const activityRows=(audit||[]).slice(0,6).map(item=>el('div',{class:'iam-activity-row'},[el('span',{class:'iam-activity-dot'}),el('div',null,[el('strong',{text:item.action||'Security event'}),el('small',{text:(item.actor||'System')+' · '+fmtDate(item.at)})]),el('span',{class:'iam-activity-detail',text:item.target||item.detail||'—'})]));
-    const activity=el('section',{class:'panel-card'},[el('div',{class:'iam-section-head'},[el('div',null,[el('p',{class:'iam-eyebrow',text:'AUDIT LOG'}),el('h2',{class:'panel-title',text:'Recent security activity'})]),el('span',{class:'iam-tag',text:'LATEST EVENTS'})]),activityRows.length?el('div',{class:'iam-activity-list'},activityRows):el('p',{class:'panel-desc',text:'No audit events returned by the security service.'})]);
-    root.replaceChildren(summary,el('div',{class:'iam-layout'},[el('div',{class:'iam-main-column'},[map,governance,accounts]),el('div',{class:'iam-side-column'},[createCard,activity])]));
+  function renderTeamAccess(root, helpers, audit = [], roles = []) {
+    const mods=[['dashboard','Executive Dashboard'],['customers','Community CRM'],['inbox','Support Inbox'],['token','Solana Monitor'],['launch','Launch Control'],['website','Website Management'],['security','Security Centre'],['team','Identity & Access'],['finance','Financial Control Centre']];
+    const active=helpers.filter(x=>x.active).length,suspended=helpers.length-active,field=(label,input)=>el('div',{class:'field-group'},[el('label',{text:label}),input]);
+    const name=el('input',{type:'text',placeholder:'Staff member display name',maxlength:'80'}),password=el('input',{type:'password',placeholder:'Permanent password · min 12 characters',minlength:'12',autocomplete:'new-password'}),role=el('select',null,roles.map(x=>el('option',{value:x.id,text:x.name}))),idType=el('select',null,['ZG-HLP','ZG-SUP','ZG-COM','ZG-CNT','ZG-FIN','ZG-OPS','CUSTOM ID'].map(x=>el('option',{value:x,text:x}))),customId=el('input',{placeholder:'Optional exact custom ID'});
+    const created=el('p',{class:'panel-desc iam-created',text:'Passwords do not expire automatically. Super Admin can reset them at any time.'}),create=el('button',{type:'button',class:'btn-gold',text:'＋ Create Staff Identity'});
+    create.addEventListener('click',async()=>{if(!name.value.trim()||password.value.length<12){toast('Enter a name and password of at least 12 characters.',true);return;}try{const r=await api('/api/admin/helpers',{method:'POST',body:JSON.stringify({displayName:name.value.trim(),password:password.value,role:role.value,idType:idType.value==='CUSTOM ID'?'ZG-HLP':idType.value,customId:customId.value.trim()})});created.textContent='Created ID: '+r.item.id+' · Password is non-expiring. Share securely; it cannot be viewed again.';name.value='';password.value='';customId.value='';const fresh=await api('/api/admin/helpers');renderTeamAccess(root,fresh.items||[],audit,fresh.roles||[]);toast('Staff identity created.');}catch(e){toast(e.message,true);}});
+    const summary=el('div',{class:'iam-kpis'},[['IDENTITIES',helpers.length,'Registered staff'],['ACTIVE AGENTS',active,'Enabled'],['SUSPENDED',suspended,'Blocked'],['ACCESS MODEL','RBAC','Server-enforced']].map(([a,b,d])=>el('section',{class:'iam-kpi'},[el('span',{class:'iam-kpi-label',text:a}),el('strong',{class:'iam-kpi-value',text:String(b)}),el('small',{text:d})])));
+    const createCard=el('section',{class:'panel-card iam-create-card'},[el('div',{class:'iam-section-head'},[el('h2',{class:'panel-title',text:'Create staff identity'}),el('span',{class:'iam-tag iam-tag-gold',text:'SUPER ADMIN ONLY'})]),el('p',{class:'panel-desc',text:'Choose an ID type or provide an exact custom ID, assign a role and set a permanent password.'}),el('div',{class:'iam-form-grid'},[field('DISPLAY NAME',name),field('STAFF ID TYPE',idType),field('CUSTOM ID · OPTIONAL',customId),field('ROLE',role),field('PERMANENT PASSWORD',password)]),el('div',{class:'iam-scope'},[el('span',{text:'PASSWORD POLICY'}),el('strong',{text:'No expiry · Super Admin reset · Hashed storage'})]),el('div',{class:'action-row'},[create]),created]);
+    const roleCards=roles.map(r=>{const selects={};const grid=el('div',{class:'iam-permission-grid'});mods.forEach(([k,label])=>{const sel=el('select',null,['none','read','write'].map(v=>el('option',{value:v,text:v.toUpperCase(),selected:r.permissions?.[k]===v})));selects[k]=sel;grid.append(el('div',{class:'iam-permission-cell'},[el('label',{text:label}),sel]));});const save=el('button',{type:'button',class:'btn-secondary btn-sm',text:'Save permissions'});save.addEventListener('click',async()=>{try{const permissions={};mods.forEach(([k])=>permissions[k]=selects[k].value);await api('/api/admin/roles/'+encodeURIComponent(r.id),{method:'PATCH',body:JSON.stringify({permissions})});toast('Permissions saved for '+r.name);}catch(e){toast(e.message,true);}});return el('section',{class:'iam-role-card'},[el('div',{class:'iam-section-head'},[el('strong',{text:r.name}),el('span',{class:'iam-tag',text:r.id})]),grid,save]);});
+    const roleName=el('input',{placeholder:'New custom role name'}),newRole=el('button',{type:'button',class:'btn-secondary btn-sm',text:'＋ Create Custom Role'});newRole.addEventListener('click',async()=>{if(!roleName.value.trim())return toast('Enter a role name.',true);try{const permissions={};mods.forEach(([k])=>permissions[k]='none');await api('/api/admin/roles',{method:'POST',body:JSON.stringify({name:roleName.value.trim(),permissions})});const fresh=await api('/api/admin/helpers');renderTeamAccess(root,fresh.items||[],audit,fresh.roles||[]);toast('Custom role created with no access by default.');}catch(e){toast(e.message,true);}});
+    const rolePanel=el('section',{class:'panel-card'},[el('div',{class:'iam-section-head'},[el('h2',{class:'panel-title',text:'Custom roles & module permissions'}),el('span',{class:'iam-tag',text:'NONE · READ · WRITE'})]),el('p',{class:'panel-desc',text:'Permissions are checked by server APIs: NONE blocks, READ allows viewing, WRITE allows changes.'}),el('div',{class:'iam-new-role'},[roleName,newRole]),...roleCards]);
+    const rows=helpers.map(item=>{const status=el('span',{class:'status-pill '+(item.active?'status-ok':'status-failed'),text:item.active?'ACTIVE':'SUSPENDED'}),roleEdit=el('select',null,roles.map(r=>el('option',{value:r.id,text:r.name,selected:r.id===item.role})));roleEdit.addEventListener('change',async()=>{try{await api('/api/admin/helpers/'+encodeURIComponent(item.id),{method:'PATCH',body:JSON.stringify({role:roleEdit.value})});toast('Role updated.');}catch(e){toast(e.message,true);}});const toggle=el('button',{type:'button',class:'btn-secondary btn-sm',text:item.active?'Suspend':'Reactivate'});toggle.addEventListener('click',async()=>{try{await api('/api/admin/helpers/'+encodeURIComponent(item.id),{method:'PATCH',body:JSON.stringify({active:!item.active})});const fresh=await api('/api/admin/helpers');renderTeamAccess(root,fresh.items||[],audit,fresh.roles||[]);}catch(e){toast(e.message,true);}});const reset=el('button',{type:'button',class:'btn-secondary btn-sm',text:'Reset password'});reset.addEventListener('click',async()=>{const p=window.prompt('Enter new permanent password (minimum 12 characters).');if(!p)return;try{await api('/api/admin/helpers/'+encodeURIComponent(item.id),{method:'PATCH',body:JSON.stringify({password:p})});toast('Password reset successfully.');}catch(e){toast(e.message,true);}});return el('tr',null,[el('td',{class:'mono-value',text:item.id}),el('td',{text:item.displayName}),el('td',null,[roleEdit]),el('td',null,[status]),el('td',null,[el('div',{class:'action-row'},[toggle,reset])])]);});
+    const accounts=el('section',{class:'panel-card'},[el('h2',{class:'panel-title',text:'Staff account directory'}),el('div',{class:'table-wrap'},[el('table',{class:'data-table'},[el('thead',null,[el('tr',null,['STAFF ID','IDENTITY','ROLE','STATUS','ACTIONS'].map(x=>el('th',{text:x})))]),el('tbody',null,rows)])])]);
+    const activity=(audit||[]).slice(0,6).map(x=>el('div',{class:'iam-activity-row'},[el('span',{class:'iam-activity-dot'}),el('strong',{text:x.action||'Security event'}),el('small',{text:(x.actor||'System')+' · '+fmtDate(x.at)})]));
+    root.replaceChildren(summary,el('div',{class:'iam-layout'},[el('div',{class:'iam-main-column'},[createCard,rolePanel,accounts]),el('div',{class:'iam-side-column'},[el('section',{class:'panel-card'},[el('h2',{class:'panel-title',text:'Recent security activity'}),...activity])])]));
   }
-
-  // ==================== 8. SETTINGS ====================
   function renderSettings(root, data) {
     const s = data.settings || {};
     const conn = data.connections || {};
