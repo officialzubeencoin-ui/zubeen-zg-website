@@ -25,6 +25,46 @@ const DEFAULT_SETTINGS = {
 };
 
 let writeQueue = Promise.resolve();
+let firestorePromise = null;
+
+function firestoreConfigured() {
+  return Boolean(process.env.FIREBASE_PROJECT_ID || process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+}
+
+async function getFirestore() {
+  if (!firestoreConfigured()) return null;
+  if (!firestorePromise) {
+    firestorePromise = (async () => {
+      const { Firestore } = await import('@google-cloud/firestore');
+      let projectId = process.env.FIREBASE_PROJECT_ID || '';
+      let credentials;
+      if (process.env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+        const service = JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON);
+        projectId = projectId || service.project_id;
+        credentials = { client_email: service.client_email, private_key: String(service.private_key || '').replace(/\\n/g, '\n') };
+      } else {
+        credentials = {
+          client_email: process.env.FIREBASE_CLIENT_EMAIL,
+          private_key: String(process.env.FIREBASE_PRIVATE_KEY || '').replace(/\\n/g, '\n')
+        };
+      }
+      if (!projectId || !credentials?.client_email || !credentials?.private_key) {
+        throw new Error('Firestore is enabled but Firebase service-account credentials are incomplete.');
+      }
+      return new Firestore({
+        projectId,
+        credentials,
+        databaseId: process.env.FIRESTORE_DATABASE_ID || '(default)',
+        ignoreUndefinedProperties: true
+      });
+    })().catch(err => { firestorePromise = null; throw err; });
+  }
+  return firestorePromise;
+}
+
+function firestoreDocId(filePath) {
+  return Buffer.from(path.relative(__dirname, path.resolve(filePath))).toString('base64url');
+}
 
 function enqueue(task) {
   const next = writeQueue.then(task, task);
@@ -33,7 +73,6 @@ function enqueue(task) {
 }
 
 export async function ensurePrivateStore() {
-  await fs.mkdir(PRIVATE_DIR, { recursive: true });
   const defaults = [
     [FILES.submissions, []],
     [FILES.auditLogs, []],
@@ -41,25 +80,47 @@ export async function ensurePrivateStore() {
     [FILES.settings, DEFAULT_SETTINGS],
     [FILES.revokedSessions, {}]
   ];
-  for (const [filePath, fallback] of defaults) {
-    try {
-      await fs.access(filePath);
-    } catch {
-      await writeJsonAtomic(filePath, fallback);
+  const db = await getFirestore();
+  if (db) {
+    const collection = db.collection(process.env.FIRESTORE_COLLECTION || 'zg_app_state');
+    for (const [filePath, fallback] of defaults) {
+      const ref = collection.doc(firestoreDocId(filePath));
+      const snap = await ref.get();
+      if (!snap.exists) {
+        // One-time safe migration: copy existing local JSON into Firestore if present.
+        let initial = fallback;
+        try { initial = JSON.parse(await fs.readFile(filePath, 'utf8')); } catch {}
+        await ref.create({ filePath: path.relative(__dirname, filePath), payload: initial, updatedAt: new Date().toISOString(), schemaVersion: 1 });
+      }
+    }
+  } else {
+    await fs.mkdir(PRIVATE_DIR, { recursive: true });
+    for (const [filePath, fallback] of defaults) {
+      try { await fs.access(filePath); }
+      catch { await writeJsonAtomic(filePath, fallback); }
     }
   }
   const savedRevoked = await readJson(FILES.revokedSessions, {});
   const now = Date.now();
   if (savedRevoked && typeof savedRevoked === 'object') {
     for (const [jti, exp] of Object.entries(savedRevoked)) {
-      if (typeof exp === 'number' && exp > now) {
-        revokedSessionMap.set(jti, exp);
-      }
+      if (typeof exp === 'number' && exp > now) revokedSessionMap.set(jti, exp);
     }
   }
 }
 
 export async function readJson(filePath, fallback) {
+  const db = await getFirestore();
+  if (db) {
+    const ref = db.collection(process.env.FIRESTORE_COLLECTION || 'zg_app_state').doc(firestoreDocId(filePath));
+    const snap = await ref.get();
+    if (snap.exists) return snap.get('payload');
+    // Migrate legacy local file once, then use Firestore as the sole source of truth.
+    let initial = fallback;
+    try { initial = JSON.parse(await fs.readFile(filePath, 'utf8')); } catch {}
+    await ref.create({ filePath: path.relative(__dirname, path.resolve(filePath)), payload: initial, updatedAt: new Date().toISOString(), schemaVersion: 1 });
+    return initial;
+  }
   try {
     const raw = await fs.readFile(filePath, 'utf8');
     return JSON.parse(raw);
@@ -69,6 +130,17 @@ export async function readJson(filePath, fallback) {
 }
 
 export async function writeJsonAtomic(filePath, data) {
+  const db = await getFirestore();
+  if (db) {
+    const ref = db.collection(process.env.FIRESTORE_COLLECTION || 'zg_app_state').doc(firestoreDocId(filePath));
+    await ref.set({
+      filePath: path.relative(__dirname, path.resolve(filePath)),
+      payload: data,
+      updatedAt: new Date().toISOString(),
+      schemaVersion: 1
+    }, { merge: true });
+    return;
+  }
   await fs.mkdir(path.dirname(filePath), { recursive: true });
   const tmpPath = `${filePath}.${crypto.randomBytes(6).toString('hex')}.tmp`;
   await fs.writeFile(tmpPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
