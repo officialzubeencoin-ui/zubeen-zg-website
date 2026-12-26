@@ -123,7 +123,17 @@ const DEFAULT_STAFF_ROLES = [
 {id:'finance_manager',name:'Finance Manager',permissions:{dashboard:'read',customers:'none',inbox:'none',token:'read',launch:'none',website:'none',security:'none',team:'none',finance:'write'}},
 {id:'helper',name:'Staff Helper',permissions:{dashboard:'read',customers:'read',inbox:'write',token:'none',launch:'none',website:'read',security:'none',team:'none',finance:'none'}}];
 async function readStaffRoles(){const rows=await readJson(STAFF_ROLES_FILE,null);return Array.isArray(rows)&&rows.length?rows:DEFAULT_STAFF_ROLES;}
-function staffModuleForPath(p){if(/^\\/api\\/admin\\/(helpers|roles)/.test(p))return'team';if(/^\\/api\\/admin\\/financial/.test(p))return'finance';if(/^\\/api\\/admin\\/security/.test(p))return'security';if(/^\\/api\\/admin\\/(submissions|customers)/.test(p))return'customers';if(/^\\/api\\/admin\\/(inbox|support)/.test(p))return'inbox';if(/^\\/api\\/admin\\/(market|token)/.test(p))return'token';if(/^\\/api\\/admin\\/(launch|timer)/.test(p))return'launch';if(/^\\/api\\/admin\\/(website|homepage|announcements|gallery|faq)/.test(p))return'website';if(/^\\/api\\/admin\\/overview/.test(p))return'dashboard';return null;}
+function staffModuleForPath(p){
+  if(p.startsWith('/api/admin/helpers')||p.startsWith('/api/admin/roles'))return 'team';
+  if(p.startsWith('/api/admin/financial'))return 'finance';
+  if(p.startsWith('/api/admin/security')||p.startsWith('/api/admin/backup')||p.startsWith('/api/admin/restore')||p.startsWith('/api/admin/settings'))return 'security';
+  if(p.startsWith('/api/admin/submissions')||p.startsWith('/api/admin/export'))return 'customers';
+  if(p.startsWith('/api/admin/market-config'))return 'token';
+  if(p.startsWith('/api/admin/launch-timer'))return 'launch';
+  if(p.startsWith('/api/admin/website'))return 'website';
+  if(p.startsWith('/api/admin/overview'))return 'dashboard';
+  return null;
+}
 async function readHelperAccounts() {
   const rows = await readJson(HELPER_ACCOUNTS_FILE, []);
   return Array.isArray(rows) ? rows : [];
