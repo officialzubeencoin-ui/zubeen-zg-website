@@ -10,10 +10,11 @@
     "lint": "node --check server.js && node --check private_store.js && node --check script.js && node --check admin/admin.js"
   },
   "dependencies": {
-    "express": "^4.21.2"
+    "express": "^4.21.2",
+    "@google-cloud/firestore": "^7.11.0"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "^0.0.2",
     "eslint": "^10.17.0"
   }
-}
+}\n
