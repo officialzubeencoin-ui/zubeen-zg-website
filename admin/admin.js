@@ -11,7 +11,8 @@
     security: 'Security Centre',
     settings: 'Settings',
     team: 'Identity & Access',
-    finance: 'Financial Control Centre'
+    finance: 'Financial Control Centre',
+    marketing: 'Marketing & Social Media'
   };
 
   const state = {
