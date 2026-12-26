@@ -1,0 +1,17 @@
+{
+  "policy": {
+    "allocation": {
+      "creator": 40,
+      "operations": 30,
+      "marketing": 20,
+      "community": 10
+    },
+    "reportingFrequency": "monthly",
+    "policyStatus": "Proposed — subject to legal and tax review"
+  },
+  "wallets": {
+    "creator": "",
+    "treasury": ""
+  },
+  "reports": []
+}
