@@ -1512,3 +1512,5 @@ html, body { max-width: 100%; overflow-x: hidden; }
   .data-table th, .data-table td { color: #111 !important; border: 1px solid #bbb !important; padding: 6px !important; }
   .panel-title, .panel-desc { color: #111 !important; }
 }
+
+.finance-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.finance-form-grid .panel-desc,.finance-form-grid .action-row{grid-column:1/-1}.finance-card{margin-bottom:18px}.finance-card .field-group input{width:100%;min-width:0}@media(max-width:700px){.finance-form-grid{grid-template-columns:1fr}.finance-form-grid .panel-desc,.finance-form-grid .action-row{grid-column:auto}}
