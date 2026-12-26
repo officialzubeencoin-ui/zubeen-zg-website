@@ -821,7 +821,7 @@
     const counts = ov.counts || {};
     const growthData = ov.registrationGrowth || {};
     const pendingApprovals = Number(ov.pendingApprovals ?? 0);
-    const openSupport = Number(counts.openTickets ?? 0);
+    const openSupport = Number(counts.supportOpen ?? 0);
     const growth = [Number(growthData.today ?? 0), Number(growthData.week ?? 0), Number(growthData.month ?? 0)];
     const total = Number(counts.registrations ?? 0);
     const reports = finance?.reports || [];
@@ -856,21 +856,23 @@
     const chart = (title, source) => {
       const points = Array.isArray(source) ? source.map(v=>Number(v)||0) : [0,0,0,0,0,0,0];
       const max = Math.max(1,...points), width=360, height=118, pad=12;
-      const path = points.map((v,i)=>`${i?'L':'M'} ${pad+i*(width-2*pad)/6} ${height-pad-(v/max)*(height-2*pad)}`).join(' ');
+      const denominator = Math.max(points.length - 1, 1);
+      const path = points.map((v,i)=>`${i?'L':'M'} ${pad+i*(width-2*pad)/denominator} ${height-pad-(v/max)*(height-2*pad)}`).join(' ');
       const svg = svgEl('svg',{viewBox:'0 0 360 118',class:'intel-line',role:'img','aria-label':title+' registration trend'},[
         svgEl('line',{x1:12,y1:106,x2:348,y2:106,stroke:'rgba(255,255,255,.12)'}),
         svgEl('path',{d:path,fill:'none',stroke:'#c6ff45','stroke-width':'3','stroke-linecap':'round','stroke-linejoin':'round'}),
-        ...points.map((v,i)=>svgEl('circle',{cx:pad+i*(width-2*pad)/6,cy:height-pad-(v/max)*(height-2*pad),r:3.5,fill:'#c6ff45'}))
+        ...points.map((v,i)=>svgEl('circle',{cx:pad+i*(width-2*pad)/denominator,cy:height-pad-(v/max)*(height-2*pad),r:3.5,fill:'#c6ff45'}))
       ]);
       return el('section',{class:'intel-panel'},[
         el('div',{class:'intel-panel-head'},[el('h3',{text:title}),el('span',{text:'REGISTRATIONS'})]),
         svg,
-        el('div',{class:'intel-chart-foot'},[el('span',{text:'7 intervals'}),el('strong',{text:points.reduce((a,b)=>a+b,0)+' total'})])
+        el('div',{class:'intel-chart-foot'},[el('span',{text:points.length+' intervals'}),el('strong',{text:points.reduce((a,b)=>a+b,0)+' total'})])
       ]);
     };
     const growthPanel=el('div',{class:'intel-grid-two'},[
       chart('Daily growth · 7 days',growthData.daily),
-      chart('Weekly growth · 4 weeks',growthData.weekly)
+      chart('Weekly growth · 4 weeks',growthData.weekly),
+      chart('Monthly growth · 6 months',growthData.monthly)
     ]);
     const financePanel=el('section',{class:'intel-panel'},[
       el('div',{class:'intel-panel-head'},[el('h3',{text:'Financial overview'}),el('span',{text:finance?'SAVED RECORDS':'RESTRICTED'})]),
