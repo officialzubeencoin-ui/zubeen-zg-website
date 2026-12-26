@@ -265,53 +265,39 @@
   }
 
   function buildRecordActionForm(item, onUpdated) {
-    const statusSelect = el('select', null, [
-      el('option', { value: 'pending', text: 'Pending' }),
-      el('option', { value: 'in_progress', text: 'In Progress' }),
-      el('option', { value: 'resolved', text: 'Resolved' })
-    ]);
-    statusSelect.value = item.status || 'pending';
-
-    const noteInput = el('textarea', { placeholder: 'Add private internal team note (never visible to visitors)...' });
-    const replyInput = el('textarea', { placeholder: 'Record an authorized admin response...' });
-
-    const saveBtn = el('button', { type: 'button', class: 'btn-gold', text: 'Save Update' });
-    saveBtn.addEventListener('click', async () => {
-      const payload = {};
-      if (statusSelect.value !== item.status) payload.status = statusSelect.value;
-      if (noteInput.value.trim()) payload.note = noteInput.value.trim();
-      if (replyInput.value.trim()) payload.reply = replyInput.value.trim();
-      if (!Object.keys(payload).length) {
-        toast('Change status or enter a note/reply before saving.', true);
-        return;
-      }
-      saveBtn.disabled = true;
-      try {
-        const res = await api(`/api/admin/submissions/${encodeURIComponent(item.id)}`, {
-          method: 'PATCH',
-          body: JSON.stringify(payload)
-        });
-        toast('Record updated and logged.');
-        onUpdated(res.item);
-      } catch (err) {
-        toast(err.message, true);
-      } finally {
-        saveBtn.disabled = false;
-      }
+    const statusSelect=el('select',null,[['pending','Pending'],['in_progress','In Progress'],['resolved','Resolved']].map(([v,l])=>el('option',{value:v,text:l})));
+    statusSelect.value=item.status||'pending';
+    const approvalSelect=el('select',null,[['pending','Awaiting review'],['approved','Approved'],['rejected','Rejected']].map(([v,l])=>el('option',{value:v,text:l})));
+    approvalSelect.value=item.approvalStatus||'pending';
+    const verificationSelect=el('select',null,[['unverified','Unverified'],['verified','Verified'],['flagged','Flagged']].map(([v,l])=>el('option',{value:v,text:l})));
+    verificationSelect.value=item.verificationStatus||'unverified';
+    const noteInput=el('textarea',{placeholder:'Add private internal team note…'});
+    const replyInput=el('textarea',{placeholder:'Record an authorized admin communication…'});
+    const saveBtn=el('button',{type:'button',class:'btn-gold',text:'Save Profile Updates'});
+    saveBtn.addEventListener('click',async()=>{
+      const payload={};
+      if(statusSelect.value!==(item.status||'pending'))payload.status=statusSelect.value;
+      if(item.category==='community'&&approvalSelect.value!==(item.approvalStatus||'pending'))payload.approvalStatus=approvalSelect.value;
+      if(item.category==='community'&&verificationSelect.value!==(item.verificationStatus||'unverified'))payload.verificationStatus=verificationSelect.value;
+      if(noteInput.value.trim())payload.note=noteInput.value.trim();
+      if(replyInput.value.trim())payload.reply=replyInput.value.trim();
+      if(!Object.keys(payload).length){toast('No changes to save.',true);return;}
+      saveBtn.disabled=true;
+      try{const res=await api('/api/admin/submissions/'+encodeURIComponent(item.id),{method:'PATCH',body:JSON.stringify(payload)});toast('Member profile and activity history updated.');onUpdated(res.item);}
+      catch(err){toast(err.message,true);}finally{saveBtn.disabled=false;}
     });
-
-    const mailLink = el('a', {
-      class: 'btn-secondary btn-sm',
-      href: `mailto:${encodeURIComponent(item.email)}?subject=${encodeURIComponent(`Re: ${item.subject || 'ZUBEEN (ZG) Community'}`)}`,
-      text: 'Open Email Client Draft'
-    });
-
-    return el('div', { class: 'collection-card' }, [
-      el('h3', { class: 'panel-title', text: 'Update Status, Internal Notes & Reply' }),
-      el('div', { class: 'field-group' }, [el('label', { text: 'Ticket Status' }), statusSelect]),
-      el('div', { class: 'field-group' }, [el('label', { text: 'Internal Note' }), noteInput]),
-      el('div', { class: 'field-group' }, [el('label', { text: 'Authorized Admin Reply Log' }), replyInput]),
-      el('div', { class: 'action-row' }, [saveBtn, mailLink])
+    const mailLink=el('a',{class:'btn-secondary btn-sm',href:'mailto:'+encodeURIComponent(item.email||''),text:'Compose Email'});
+    const fields=[el('div',{class:'field-group'},[el('label',{text:'Record Status'}),statusSelect])];
+    if(item.category==='community'){
+      fields.push(el('div',{class:'field-group'},[el('label',{text:'Registration Decision'}),approvalSelect]));
+      fields.push(el('div',{class:'field-group'},[el('label',{text:'Member Verification'}),verificationSelect]));
+    }
+    return el('div',{class:'collection-card'},[
+      el('h3',{class:'panel-title',text:'Profile Management & Communication'}),
+      ...fields,
+      el('div',{class:'field-group'},[el('label',{text:'Internal Notes'}),noteInput]),
+      el('div',{class:'field-group'},[el('label',{text:'Communication History Entry'}),replyInput]),
+      el('div',{class:'action-row'},[saveBtn,mailLink])
     ]);
   }
 
