@@ -858,32 +858,34 @@ app.get('/api/admin/submissions', requireAdminAuth, async (req, res) => {
 app.patch('/api/admin/submissions/:id', requireAdminAuth, requireRole(['super_admin', 'moderator', 'helper']), async (req, res) => {
   const id = String(req.params.id || '');
   const nextStatus = req.body.status;
+  const approvalStatus = req.body.approvalStatus;
+  const verificationStatus = req.body.verificationStatus;
   const note = typeof req.body.note === 'string' ? req.body.note.trim().slice(0, 1500) : '';
   const reply = typeof req.body.reply === 'string' ? req.body.reply.trim().slice(0, 2000) : '';
-
-  if (nextStatus && !['pending', 'in_progress', 'resolved'].includes(nextStatus)) {
-    return res.status(400).json({ error: 'Invalid status value.' });
-  }
-  if (!nextStatus && !note && !reply) {
-    return res.status(400).json({ error: 'Provide a status update, internal note, or admin reply.' });
-  }
-
-  if (req.adminUser.role === 'helper') {
-    const targetRecord = (await listSubmissions()).find(item => item.id === id);
-    if (!targetRecord || targetRecord.category !== 'support') return res.status(404).json({ error: 'Support record not found.' });
-  }
-
+  if (nextStatus && !['pending', 'in_progress', 'resolved'].includes(nextStatus)) return res.status(400).json({ error: 'Invalid status value.' });
+  if (approvalStatus && !['pending', 'approved', 'rejected'].includes(approvalStatus)) return res.status(400).json({ error: 'Invalid approval status.' });
+  if (verificationStatus && !['unverified', 'verified', 'flagged'].includes(verificationStatus)) return res.status(400).json({ error: 'Invalid verification status.' });
+  const existing = (await listSubmissions()).find(item => item.id === id);
+  if (!existing) return res.status(404).json({ error: 'Record not found.' });
+  if ((approvalStatus || verificationStatus) && existing.category !== 'community') return res.status(400).json({ error: 'Approval and verification are only available for community registrations.' });
+  if (!nextStatus && !approvalStatus && !verificationStatus && !note && !reply) return res.status(400).json({ error: 'Provide a status update, approval decision, verification update, note, or reply.' });
+  if (req.adminUser.role === 'helper' && existing.category !== 'support') return res.status(404).json({ error: 'Support record not found.' });
   const actor = req.adminUser.email;
   const updated = await updateSubmission(id, item => {
     const now = new Date().toISOString();
     if (nextStatus && nextStatus !== item.status) {
-      item.history.unshift({
-        action: 'status_changed',
-        actor,
-        detail: `${item.status} → ${nextStatus}`,
-        at: now
-      });
+      item.history.unshift({ action: 'status_changed', actor, detail: `${item.status} → ${nextStatus}`, at: now });
       item.status = nextStatus;
+    }
+    if (approvalStatus && approvalStatus !== (item.approvalStatus || 'pending')) {
+      item.history.unshift({ action: 'approval_' + approvalStatus, actor, detail: 'Registration ' + approvalStatus, at: now });
+      item.approvalStatus = approvalStatus;
+      item.approvalUpdatedAt = now;
+    }
+    if (verificationStatus && verificationStatus !== (item.verificationStatus || 'unverified')) {
+      item.history.unshift({ action: 'verification_' + verificationStatus, actor, detail: 'Member verification ' + verificationStatus, at: now });
+      item.verificationStatus = verificationStatus;
+      item.verificationUpdatedAt = now;
     }
     if (note) {
       item.notes.unshift({ id: crypto.randomUUID(), actor, text: note, at: now });
@@ -895,17 +897,8 @@ app.patch('/api/admin/submissions/:id', requireAdminAuth, requireRole(['super_ad
     }
     return item;
   });
-
-  if (!updated) return res.status(404).json({ error: 'Record not found.' });
-
-  await appendAuditLog({
-    actor,
-    role: req.adminUser.role,
-    action: 'submission.updated',
-    target: id,
-    detail: [nextStatus ? `status=${nextStatus}` : '', approvalStatus ? `approval=${approvalStatus}` : '', verificationStatus ? `verification=${verificationStatus}` : '', note ? 'note' : '', reply ? 'reply' : ''].filter(Boolean).join(', '),
-    ip: req.ip
-  });
+  await appendAuditLog({ actor, role: req.adminUser.role, action: 'submission.updated', target: id,
+    detail: [nextStatus ? `status=${nextStatus}` : '', approvalStatus ? `approval=${approvalStatus}` : '', verificationStatus ? `verification=${verificationStatus}` : '', note ? 'note' : '', reply ? 'reply' : ''].filter(Boolean).join(', '), ip: req.ip });
   return res.json({ item: updated });
 });
 
