@@ -903,7 +903,7 @@ app.patch('/api/admin/submissions/:id', requireAdminAuth, requireRole(['super_ad
     role: req.adminUser.role,
     action: 'submission.updated',
     target: id,
-    detail: [nextStatus ? `status=${nextStatus}` : '', note ? 'note' : '', reply ? 'reply' : ''].filter(Boolean).join(', '),
+    detail: [nextStatus ? `status=${nextStatus}` : '', approvalStatus ? `approval=${approvalStatus}` : '', verificationStatus ? `verification=${verificationStatus}` : '', note ? 'note' : '', reply ? 'reply' : ''].filter(Boolean).join(', '),
     ip: req.ip
   });
   return res.json({ item: updated });
@@ -931,11 +931,11 @@ app.get('/api/admin/export', requireAdminAuth, requireRole(['super_admin', 'mode
     return res.json({ exportedAt: new Date().toISOString(), count: items.length, items });
   }
 
-  const headers = ['ID', 'Category', 'Status', 'Name', 'Email', 'City/Town', 'Interest', 'Subject', 'Message', 'Contact Consent', 'Welcome Email Status', 'Welcome Email Sent At', 'Created At'];
+  const headers = ['ID', 'Category', 'Status', 'Approval Status', 'Verification Status', 'Name', 'Email', 'City/Town', 'Interest', 'Subject', 'Message', 'Contact Consent', 'Welcome Email Status', 'Welcome Email Sent At', 'Created At'];
   const rows = [headers.map(escapeCsvCell).join(',')];
   for (const item of items) {
     rows.push(
-      [item.id, item.category, item.status, item.name, item.email, item.cityOrTown, item.interest, item.subject, item.message, item.consent ? 'Yes' : 'No', item.welcomeEmailStatus || '', item.welcomeEmailSentAt || '', item.createdAt]
+      [item.id, item.category, item.status, item.approvalStatus || 'pending', item.verificationStatus || 'unverified', item.name, item.email, item.cityOrTown, item.interest, item.subject, item.message, item.consent ? 'Yes' : 'No', item.welcomeEmailStatus || '', item.welcomeEmailSentAt || '', item.createdAt]
         .map(escapeCsvCell)
         .join(',')
     );
