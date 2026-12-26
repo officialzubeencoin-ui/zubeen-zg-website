@@ -527,6 +527,8 @@
           renderWebsiteManagement(root);
         } else if (state.activeModule === 'finance') {
           root.replaceChildren(buildLockedNotice('Financial Control Centre Locked', 'Wallet settings, fee records and monthly reports require an authenticated administrator session.'));
+        } else if (state.activeModule === 'marketing') {
+          root.replaceChildren(buildLockedNotice('Marketing & Social Media Locked', 'Campaign plans, content drafts and social metrics are protected and require an authenticated staff account with Marketing module access.'));
         } else if (state.activeModule === 'security') {
           renderLockedSecurityCentre(root);
         } else if (state.activeModule === 'settings') {
