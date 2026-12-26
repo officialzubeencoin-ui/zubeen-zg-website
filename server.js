@@ -165,7 +165,7 @@ async function requireAdminAuth(req, res, next) {
     req.adminUser = user;
     if(user.role!=='super_admin'){
       const mod=staffModuleForPath(req.path);
-      if(mod){const account=user.id?(await readHelperAccounts()).find(x=>x.id===user.id):null;const roles=await readStaffRoles();const role=roles.find(x=>x.id===account?.role);const perm=role?.permissions?.[mod]||'none';const allowed=['GET','HEAD','OPTIONS'].includes(req.method)?['read','write']:['write'];if(!allowed.includes(perm))return res.status(403).json({error:'Your staff role does not have permission for this module/action.'});}
+      if(mod){const account=user.id?(await readHelperAccounts()).find(x=>x.id===user.id):null;const roles=await readStaffRoles();const role=roles.find(x=>x.id===account?.role);const perm=role?.permissions?.[mod]||'none';const selfServiceNotificationRead=req.path.startsWith('/api/admin/notifications/read');const allowed=(['GET','HEAD','OPTIONS'].includes(req.method)||selfServiceNotificationRead)?['read','write']:['write'];if(!allowed.includes(perm))return res.status(403).json({error:'Your staff role does not have permission for this module/action.'});}
     }
     return next();
   } catch { return res.status(503).json({ error: 'Could not verify the administrator session.' }); }
