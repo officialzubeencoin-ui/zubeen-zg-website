@@ -22,7 +22,7 @@
     activeModule: 'dashboard',
     overview: null,
     submissions: [],
-    customerFilters: { q: '', category: '', status: '' },
+    customerFilters: { q: '', category: '', status: '', approval: '', verification: '' },
     inboxCategory: 'all',
     inboxStatus: '',
     selectedInboxId: null,
@@ -210,7 +210,7 @@
         el('span', { class: 'kpi-sub', text: fmtDate(item.createdAt) })
       ]),
       el('div', null, [el('strong', { text: 'Email: ' }), el('span', { text: item.email })]),
-      item.cityOrTown ? el('div', null, [el('strong', { text: 'City / Town: ' }), el('span', { text: item.cityOrTown })]) : null,
+      item.cityOrTown ? el('div', null, [el('strong', { text: 'City / Town: ' }), el('span', { text: item.cityOrTown })]) : null,\n      item.phone ? el('div', null, [el('strong', { text: 'Phone: ' }), el('span', { text: item.phone })]) : null,\n      item.country ? el('div', null, [el('strong', { text: 'Country: ' }), el('span', { text: item.country })]) : null,\n      el('div', null, [el('strong', { text: 'Approval: ' }), el('span', { text: item.approvalStatus || 'pending' }), el('strong', { text: ' · Verification: ' }), el('span', { text: item.verificationStatus || 'unverified' })]),
       item.interest ? el('div', null, [el('strong', { text: 'Interest: ' }), el('span', { text: item.interest })]) : null,
       item.subject ? el('div', null, [el('strong', { text: 'Subject: ' }), el('span', { text: item.subject })]) : null,
       item.message ? el('div', { class: 'message-bubble', text: item.message }) : null
@@ -1051,115 +1051,86 @@
   // ==================== 2. CUSTOMER MANAGEMENT ====================
   function renderCustomers(root) {
     const f = state.customerFilters;
+    const allMembers = state.submissions.filter(item => item.category === 'community');
+    const emailCounts = new Map();
+    allMembers.forEach(item => { const key=String(item.email||'').trim().toLowerCase(); if(key) emailCounts.set(key,(emailCounts.get(key)||0)+1); });
+    const duplicates = new Set([...emailCounts].filter(([,n])=>n>1).map(([email])=>email));
     const filtered = state.submissions.filter(item => {
       if (f.category && item.category !== f.category) return false;
       if (f.status && item.status !== f.status) return false;
+      if (f.approval && (item.approvalStatus || 'pending') !== f.approval) return false;
+      if (f.verification && (item.verificationStatus || 'unverified') !== f.verification) return false;
       if (f.q) {
-        const q = f.q.toLowerCase();
-        const hit = [item.name, item.email, item.cityOrTown, item.interest, item.subject, item.message]
-          .some(v => String(v || '').toLowerCase().includes(q));
-        if (!hit) return false;
+        const q=f.q.toLowerCase();
+        if (![item.name,item.email,item.cityOrTown,item.interest,item.subject,item.message].some(v=>String(v||'').toLowerCase().includes(q))) return false;
       }
       return true;
     });
-
-    const searchInput = el('input', { type: 'search', placeholder: 'Search name, email, city, subject, message…', value: f.q });
-    const catSelect = el('select', null, [
-      el('option', { value: '', text: 'All Categories' }),
-      el('option', { value: 'community', text: 'Community Registration' }),
-      el('option', { value: 'contact', text: 'Contact Requests' }),
-      el('option', { value: 'support', text: 'Support Tickets' })
+    const mkSelect=(options,value,onChange)=>{const s=el('select',null,options.map(([v,l])=>el('option',{value:v,text:l})));s.value=value||'';s.addEventListener('change',()=>onChange(s.value));return s;};
+    const search=el('input',{type:'search',placeholder:'Search member, email, city, interest or message…',value:f.q});
+    search.addEventListener('input',()=>{state.customerFilters.q=search.value;renderCustomers(root);});
+    const cat=mkSelect([['','All records'],['community','Community members'],['contact','Contact requests'],['support','Support tickets']],f.category,v=>{f.category=v;renderCustomers(root);});
+    const approval=mkSelect([['','All approval states'],['pending','Awaiting review'],['approved','Approved'],['rejected','Rejected']],f.approval,v=>{f.approval=v;renderCustomers(root);});
+    const verification=mkSelect([['','All verification states'],['unverified','Unverified'],['verified','Verified'],['flagged','Flagged']],f.verification,v=>{f.verification=v;renderCustomers(root);});
+    const approved=allMembers.filter(x=>x.approvalStatus==='approved').length;
+    const pending=allMembers.filter(x=>(x.approvalStatus||'pending')==='pending').length;
+    const verified=allMembers.filter(x=>x.verificationStatus==='verified').length;
+    const duplicateRows=allMembers.filter(x=>duplicates.has(String(x.email||'').trim().toLowerCase())).length;
+    const stat=(label,value,sub)=>el('section',{class:'crm-stat'},[el('span',{text:label}),el('strong',{text:String(value)}),el('small',{text:sub})]);
+    const toolbar=el('div',{class:'crm-toolbar'},[search,cat,approval,verification]);
+    const actions=el('div',{class:'crm-export-actions'},[
+      el('a',{class:'btn-secondary btn-sm',href:'/api/admin/export?format=csv&category=community',text:'Export CSV'}),
+      el('button',{type:'button',class:'btn-secondary btn-sm',text:'Export / Save PDF',onClick:()=>window.print()}),
+      el('button',{type:'button',class:'btn-secondary btn-sm',text:'Print member list',onClick:()=>window.print()})
     ]);
-    catSelect.value = f.category;
-
-    const statusSelect = el('select', null, [
-      el('option', { value: '', text: 'All Statuses' }),
-      el('option', { value: 'pending', text: 'Pending' }),
-      el('option', { value: 'in_progress', text: 'In Progress' }),
-      el('option', { value: 'resolved', text: 'Resolved' })
-    ]);
-    statusSelect.value = f.status;
-
-    searchInput.addEventListener('input', () => {
-      state.customerFilters.q = searchInput.value;
-      renderCustomers(root);
+    const rows=filtered.map(item=>{
+      const isMember=item.category==='community';
+      const email=String(item.email||'').trim().toLowerCase();
+      const dup=isMember&&email&&duplicates.has(email);
+      const approvalStatus=item.approvalStatus||'pending';
+      const verifyStatus=item.verificationStatus||'unverified';
+      const approveBtn=isMember&&canEdit()?el('button',{type:'button',class:'btn-gold btn-sm',text:'Approve',onClick:()=>updateMemberState(item,{approvalStatus:'approved'},root)}):null;
+      const rejectBtn=isMember&&canEdit()?el('button',{type:'button',class:'btn-outline-danger btn-sm',text:'Reject',onClick:()=>updateMemberState(item,{approvalStatus:'rejected'},root)}):null;
+      return el('tr',{class:dup?'crm-duplicate-row':''},[
+        el('td',null,[el('strong',{text:item.name||'Unnamed member'}),el('div',{class:'kpi-sub',text:item.email||'No email'}),dup?el('span',{class:'crm-duplicate-flag',text:'POSSIBLE DUPLICATE'}):null]),
+        el('td',null,[el('span',{class:'status-pill status-'+approvalStatus,text:approvalStatus}),el('div',{class:'kpi-sub',text:verifyStatus.toUpperCase()})]),
+        el('td',{text:item.cityOrTown||'—'}),
+        el('td',{text:item.interest||'—'}),
+        el('td',{text:fmtDate(item.createdAt)}),
+        el('td',null,[el('div',{class:'crm-row-actions'},[el('button',{type:'button',class:'btn-secondary btn-sm',text:'Profile',onClick:()=>openRecordDrawer(item)}),approveBtn,rejectBtn])])
+      ]);
     });
-    catSelect.addEventListener('change', () => {
-      state.customerFilters.category = catSelect.value;
-      renderCustomers(root);
-    });
-    statusSelect.addEventListener('change', () => {
-      state.customerFilters.status = statusSelect.value;
-      renderCustomers(root);
-    });
-
-    const communityMembers = filtered.filter(item => item.category === 'community' && item.consent === true);
-    const exportRow = canEdit() ? el('div', { class: 'action-row' }, [
-      el('a', {
-        class: 'btn-secondary btn-sm',
-        href: `/api/admin/export?format=csv&category=${encodeURIComponent(f.category)}`,
-        text: 'Export CSV'
-      }),
-      el('a', {
-        class: 'btn-secondary btn-sm',
-        href: `/api/admin/export?format=json&category=${encodeURIComponent(f.category)}`,
-        text: 'Export JSON'
-      }),
-      el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Print list', onClick: () => window.print() }),
-      ...(f.category === 'community' && communityMembers.length ? [
-        el('button', { type: 'button', class: 'btn-gold btn-sm', text: 'Pick giveaway winner', onClick: () => {
-          const random = new Uint32Array(1);
-          crypto.getRandomValues(random);
-          const winner = communityMembers[random[0] % communityMembers.length];
-          toast(`Random pick: ${winner.name} · ${winner.email}`);
-        } })
-      ] : [])
-    ]) : null;
-
-    const table = filtered.length
-      ? el('div', { class: 'table-wrap' }, [
-          el('table', { class: 'data-table' }, [
-            el('thead', null, [el('tr', null, [
-              el('th', { text: 'Category' }),
-              el('th', { text: 'Visitor' }),
-              el('th', { text: 'Details' }),
-              el('th', { text: 'Welcome Email' }),
-              el('th', { text: 'Status' }),
-              el('th', { text: 'Submitted (IST)' }),
-              el('th', { text: 'Action' })
-            ])]),
-            el('tbody', null, filtered.map(item => el('tr', null, [
-              el('td', { text: categoryLabel(item.category) }),
-              el('td', null, [
-                el('strong', { text: item.name }),
-                el('div', { class: 'kpi-sub', text: item.email })
-              ]),
-              el('td', { text: item.subject || item.interest || item.cityOrTown || (item.message || '').slice(0, 65) }),
-              el('td', { text: item.category === 'community' ? (item.welcomeEmailStatus || 'pending') : '—' }),
-              el('td', null, [el('span', { class: `status-pill status-${item.status}`, text: statusLabel(item.status) })]),
-              el('td', { text: fmtDate(item.createdAt) }),
-              el('td', null, [
-                el('button', { type: 'button', class: 'btn-secondary btn-sm', text: 'Manage', onClick: () => openRecordDrawer(item) }),
-                ...(item.category === 'community' && canEdit() ? [
-                  el('button', { type: 'button', class: 'btn-gold btn-sm', text: 'Greeting Email', onClick: () => openGreetingComposer(item) })
-                ] : [])
-              ])
-            ])))
-          ])
-        ])
-      : el('p', { class: 'kpi-sub', text: 'No matching customer or support records found.' });
-
-    root.replaceChildren(el('div', { class: 'panel-card' }, [
-      el('div', { class: 'panel-head' }, [
-        el('div', null, [
-          el('h2', { class: 'panel-title', text: `All Records (${filtered.length})` }),
-          el('p', { class: 'panel-desc', text: 'Search community sign-ups, contact messages, and support escalations. Filter to Community Registration to export, print, or randomly select from members who gave contact consent.' })
-        ]),
-        exportRow
+    const table=filtered.length?el('div',{class:'table-wrap crm-table-wrap'},[el('table',{class:'data-table crm-table'},[
+      el('thead',null,[el('tr',null,['MEMBER / EMAIL','MEMBERSHIP STATUS','LOCATION','INTEREST','REGISTERED (IST)','ACTIONS'].map(x=>el('th',{text:x})))]),
+      el('tbody',null,rows)
+    ])]):el('div',{class:'crm-empty'},[el('strong',{text:'No matching records'}),el('p',{text:'Try changing your search or filters.'})]);
+    root.replaceChildren(
+      el('section',{class:'crm-hero'},[
+        el('div',null,[el('p',{class:'crm-eyebrow',text:'ZUBEEN COMMUNITY OPERATIONS'}),el('h2',{text:'Advanced Customer & Community CRM'}),el('p',{text:'Member profiles, approvals, verification and relationship history in one workspace.'})]),
+        el('div',{class:'crm-hero-mark',text:'ZG / CRM'})
       ]),
-      el('div', { class: 'toolbar' }, [searchInput, catSelect, statusSelect]),
-      table
-    ]));
+      el('div',{class:'crm-stats'},[
+        stat('TOTAL MEMBERS',allMembers.length,'Community registrations'),
+        stat('PENDING APPROVAL',pending,'Awaiting decision'),
+        stat('APPROVED',approved,'Accepted registrations'),
+        stat('VERIFIED',verified,'Identity status confirmed'),
+        stat('POSSIBLE DUPLICATES',duplicateRows,'Matching email addresses')
+      ]),
+      el('section',{class:'panel-card crm-directory'},[
+        el('div',{class:'panel-head'},[el('div',null,[el('h2',{class:'panel-title',text:'Community Directory · '+filtered.length}),el('p',{class:'panel-desc',text:'Open a profile to review submitted details, internal notes, communication records and activity history. Duplicate flags are advisory and require manual review.'})]),actions]),
+        toolbar,table
+      ])
+    );
+  }
+
+  async function updateMemberState(item, patch, root) {
+    try {
+      const result=await api('/api/admin/submissions/'+encodeURIComponent(item.id),{method:'PATCH',body:JSON.stringify(patch)});
+      const idx=state.submissions.findIndex(x=>x.id===item.id);
+      if(idx>=0) state.submissions[idx]=result.item;
+      toast('Member record updated.');
+      renderCustomers(root);
+    } catch(err) { toast(err.message,true); }
   }
 
   // ==================== 3. SUPPORT INBOX ====================
