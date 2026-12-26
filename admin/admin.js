@@ -211,7 +211,10 @@
         el('span', { class: 'kpi-sub', text: fmtDate(item.createdAt) })
       ]),
       el('div', null, [el('strong', { text: 'Email: ' }), el('span', { text: item.email })]),
-      item.cityOrTown ? el('div', null, [el('strong', { text: 'City / Town: ' }), el('span', { text: item.cityOrTown })]) : null,\n      item.phone ? el('div', null, [el('strong', { text: 'Phone: ' }), el('span', { text: item.phone })]) : null,\n      item.country ? el('div', null, [el('strong', { text: 'Country: ' }), el('span', { text: item.country })]) : null,\n      el('div', null, [el('strong', { text: 'Approval: ' }), el('span', { text: item.approvalStatus || 'pending' }), el('strong', { text: ' · Verification: ' }), el('span', { text: item.verificationStatus || 'unverified' })]),
+      item.cityOrTown ? el('div', null, [el('strong', { text: 'City / Town: ' }), el('span', { text: item.cityOrTown })]) : null,
+      item.phone ? el('div', null, [el('strong', { text: 'Phone: ' }), el('span', { text: item.phone })]) : null,
+      item.country ? el('div', null, [el('strong', { text: 'Country: ' }), el('span', { text: item.country })]) : null,
+      el('div', null, [el('strong', { text: 'Approval: ' }), el('span', { text: item.approvalStatus || 'pending' }), el('strong', { text: ' · Verification: ' }), el('span', { text: item.verificationStatus || 'unverified' })]),
       item.interest ? el('div', null, [el('strong', { text: 'Interest: ' }), el('span', { text: item.interest })]) : null,
       item.subject ? el('div', null, [el('strong', { text: 'Subject: ' }), el('span', { text: item.subject })]) : null,
       item.message ? el('div', { class: 'message-bubble', text: item.message }) : null
