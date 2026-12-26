@@ -608,7 +608,26 @@
     const month=field('Reporting month (YYYY-MM)',new Date().toISOString().slice(0,7)),notes=field('Report notes','');
     const publish=el('button',{type:'button',class:'btn-gold',text:'Publish monthly report',disabled:!canManage});publish.addEventListener('click',async()=>{if(!await confirmAction('Publish monthly report','Publish '+month.input.value+' publicly? Published reports cannot be silently overwritten.'))return;publish.disabled=true;try{await api('/api/admin/financial/reports',{method:'POST',body:JSON.stringify({month:month.input.value,notes:notes.input.value})});toast('Monthly report published.');renderFinancialCentre(root,await api('/api/admin/financial'));}catch(e){toast(e.message,true);publish.disabled=false;}});
     const reportCard=card('Monthly Report Publication',el('div',{class:'finance-form-grid'},[month.node,notes.node,el('p',{class:'panel-desc',text:'Creates a dated public snapshot from entries recorded for the selected month.'}),el('div',{class:'action-row'},[publish])]));
-    const entries=(data.entries||[]).slice(0,30),table=el('div',{class:'table-wrap'},[el('table',{class:'data-table'},[el('thead',null,[el('tr',null,['Date','Type','Description','Amount','Currency','Transaction'].map(t=>el('th',{text:t})))]),el('tbody',null,entries.map(r=>el('tr',null,[el('td',{text:r.date}),el('td',{text:r.kind==='fee_receipt'?'Creator fee':'Expense'}),el('td',{text:r.description}),el('td',{text:String(r.amount)}),el('td',{text:r.currency}),el('td',null,r.signature?el('a',{href:'https://explorer.solana.com/tx/'+encodeURIComponent(r.signature),target:'_blank',rel:'noopener',text:'View'}):'—')]))])]);
+    const entries=(data.entries||[]).slice(0,30);
+    const table=el('div',{class:'table-wrap'});
+    const tableNode=el('table',{class:'data-table'});
+    const thead=el('thead');
+    const headerRow=el('tr');
+    ['Date','Type','Description','Amount','Currency','Transaction'].forEach(t=>headerRow.appendChild(el('th',{text:t})));
+    thead.appendChild(headerRow);
+    const tbody=el('tbody');
+    entries.forEach(r=>{
+      const row=el('tr');
+      row.appendChild(el('td',{text:r.date}));
+      row.appendChild(el('td',{text:r.kind==='fee_receipt'?'Creator fee':'Expense'}));
+      row.appendChild(el('td',{text:r.description}));
+      row.appendChild(el('td',{text:String(r.amount)}));
+      row.appendChild(el('td',{text:r.currency}));
+      row.appendChild(el('td',null,r.signature?el('a',{href:'https://explorer.solana.com/tx/'+encodeURIComponent(r.signature),target:'_blank',rel:'noopener',text:'View'}):'—'));
+      tbody.appendChild(row);
+    });
+    tableNode.append(thead,tbody);
+    table.appendChild(tableNode);
     const ledger=card('Recent Ledger Entries ('+entries.length+')',table);
     const reports=(data.reports||[]).map(r=>el('div',{class:'collection-card'},[el('div',{class:'panel-head'},[el('strong',{text:r.month}),el('span',{class:'status-pill status-ok',text:r.status})]),el('p',{class:'panel-desc',text:'Published '+fmtDate(r.publishedAt)+' · Creator fees '+r.creatorFeesSol+' SOL · '+r.entryCount+' source entries'})]));
     const archive=card('Report Archive',reports.length?el('div',null,reports):el('p',{class:'panel-desc',text:'No monthly reports published yet.'}));
