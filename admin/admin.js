@@ -535,9 +535,9 @@
 
     try {
       if (state.activeModule === 'intelligence') {
-        const [ov, submissionsResult, financeResult] = await Promise.allSettled([api('/api/admin/overview'), api('/api/admin/submissions'), api('/api/admin/financial')]);
+        const [ov, financeResult] = await Promise.allSettled([api('/api/admin/overview'), api('/api/admin/financial')]);
         if (ov.status !== 'fulfilled') throw ov.reason;
-        renderExecutiveIntelligence(root, ov.value, submissionsResult.status === 'fulfilled' ? submissionsResult.value.items || [] : [], financeResult.status === 'fulfilled' ? financeResult.value : null);
+        renderExecutiveIntelligence(root, ov.value, financeResult.status === 'fulfilled' ? financeResult.value : null);
       } else if (state.activeModule === 'dashboard') {
         const ov = await api('/api/admin/overview');
         state.overview = ov;
@@ -817,20 +817,13 @@
   }
 
   // ==================== EXECUTIVE INTELLIGENCE ====================
-  function renderExecutiveIntelligence(root, ov, submissions, finance) {
+  function renderExecutiveIntelligence(root, ov, finance) {
     const counts = ov.counts || {};
-    const rows = Array.isArray(submissions) ? submissions : [];
-    const now = Date.now();
-    const since = days => now - days * 86400000;
-    const registrations = rows.filter(x => x.category === 'community');
-    const pendingApprovals = registrations.filter(x => (x.approvalStatus || 'pending') === 'pending').length;
-    const openSupport = rows.filter(x => x.category === 'support' && x.status !== 'resolved').length;
-    const inWindow = (days) => registrations.filter(x => {
-      const t = Date.parse(x.createdAt || '');
-      return Number.isFinite(t) && t >= since(days);
-    }).length;
-    const growth = [1, 7, 30].map(days => ({ days, value: inWindow(days) }));
-    const total = Number(counts.registrations ?? registrations.length);
+    const growthData = ov.registrationGrowth || {};
+    const pendingApprovals = Number(ov.pendingApprovals ?? 0);
+    const openSupport = Number(counts.openTickets ?? 0);
+    const growth = [Number(growthData.today ?? 0), Number(growthData.week ?? 0), Number(growthData.month ?? 0)];
+    const total = Number(counts.registrations ?? 0);
     const reports = finance?.reports || [];
     const latest = reports.find(x => x.status === 'published') || null;
     const alerts = [];
@@ -854,18 +847,14 @@
     ]);
     const stats = el('div', { class: 'intel-stats' }, [
       card('TOTAL COMMUNITY', total.toLocaleString('en-IN'), 'Persisted registrations'),
-      card('NEW TODAY', growth[0].value, 'Registrations in last 24 hours'),
-      card('NEW THIS WEEK', growth[1].value, 'Registrations in last 7 days'),
-      card('NEW THIS MONTH', growth[2].value, 'Registrations in last 30 days'),
+      card('NEW TODAY', growth[0], 'Registrations today · IST'),
+      card('NEW THIS WEEK', growth[1], 'Registrations this week'),
+      card('NEW THIS MONTH', growth[2], 'Registrations this month'),
       card('PENDING APPROVALS', pendingApprovals, 'Awaiting Super Admin review', 'intel-warn'),
       card('OPEN SUPPORT', openSupport, 'Unresolved support requests', 'intel-purple')
     ]);
-    const chart = (title, periodDays) => {
-      const points = Array.from({length:7},(_,i)=>{
-        const start = now - (6-i)*periodDays/7*86400000;
-        const end = now - (5-i)*periodDays/7*86400000;
-        return registrations.filter(x=>{const t=Date.parse(x.createdAt||'');return Number.isFinite(t)&&t>=start&&t<end;}).length;
-      });
+    const chart = (title, source) => {
+      const points = Array.isArray(source) ? source.map(v=>Number(v)||0) : [0,0,0,0,0,0,0];
       const max = Math.max(1,...points), width=360, height=118, pad=12;
       const path = points.map((v,i)=>`${i?'L':'M'} ${pad+i*(width-2*pad)/6} ${height-pad-(v/max)*(height-2*pad)}`).join(' ');
       const svg = svgEl('svg',{viewBox:'0 0 360 118',class:'intel-line',role:'img','aria-label':title+' registration trend'},[
@@ -880,8 +869,8 @@
       ]);
     };
     const growthPanel=el('div',{class:'intel-grid-two'},[
-      chart('Daily growth · 7 days',7),
-      chart('Weekly growth · 30 days',30)
+      chart('Daily growth · 7 days',growthData.daily),
+      chart('Weekly growth · 4 weeks',growthData.weekly)
     ]);
     const financePanel=el('section',{class:'intel-panel'},[
       el('div',{class:'intel-panel-head'},[el('h3',{text:'Financial overview'}),el('span',{text:finance?'SAVED RECORDS':'RESTRICTED'})]),
