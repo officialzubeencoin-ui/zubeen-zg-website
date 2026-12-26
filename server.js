@@ -131,6 +131,7 @@ function staffModuleForPath(p){
   if(p.startsWith('/api/admin/market-config'))return 'token';
   if(p.startsWith('/api/admin/launch-timer'))return 'launch';
   if(p.startsWith('/api/admin/website'))return 'website';
+  if(p.startsWith('/api/admin/notifications'))return 'dashboard';
   if(p.startsWith('/api/admin/overview'))return 'dashboard';
   if(p.startsWith('/api/admin/marketing'))return 'marketing';
   return null;
@@ -861,6 +862,44 @@ app.get('/api/admin/overview', requireAdminAuth, async (_req, res) => {
     market: marketSnapshot,
     recentActivity: logs
   });
+});
+
+const NOTIFICATIONS_FILE = path.join(path.dirname(DATA_DIR), 'private_data', 'admin-notifications.json');
+function notificationKey(user){return String(user.id||user.email||'admin').toLowerCase();}
+function buildAdminNotifications(submissions,logs){
+  const rows=[];
+  for(const item of submissions){
+    const at=item.createdAt||item.updatedAt;
+    if(!at||!Number.isFinite(Date.parse(at)))continue;
+    const community=item.category==='community';
+    const support=item.category==='support';
+    rows.push({id:'submission:'+String(item.id),kind:community?'community':support?'support':'contact',level:community&&((item.approvalStatus||'pending')==='pending')?'warning':'info',title:community?'New community registration':support?'New support request':'New contact request',detail:[item.name,item.email,item.subject||item.message].filter(Boolean).join(' · ').slice(0,240),at,read:false,href:community?'#customers':'#inbox'});
+  }
+  for(const log of logs){
+    const action=String(log.action||'');
+    if(!/financial\.|security\.|helper\.|admin\.login|admin\.logout/i.test(action))continue;
+    const at=log.at;
+    if(!at||!Number.isFinite(Date.parse(at)))continue;
+    const security=/security\.|login/i.test(action);
+    rows.push({id:'audit:'+String(log.at)+':'+action+':'+String(log.target||''),kind:security?'security':'operations',level:security?'warning':'info',title:action.replace(/[._]/g,' '),detail:String(log.detail||log.target||'Administrative event').slice(0,240),at,read:false,href:'#security'});
+  }
+  return rows.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at)).slice(0,100);
+}
+app.get('/api/admin/notifications',requireAdminAuth,async(req,res)=>{
+  const [submissions,logs,readState]=await Promise.all([listSubmissions(),listAuditLogs(100),readJson(NOTIFICATIONS_FILE,{})]);
+  const actor=notificationKey(req.adminUser),readIds=Array.isArray(readState[actor])?readState[actor]:[];
+  const readSet=new Set(readIds);
+  const items=buildAdminNotifications(submissions,logs).map(item=>({...item,read:readSet.has(item.id)}));
+  return res.json({items,unreadCount:items.filter(x=>!x.read).length,checkedAt:new Date().toISOString(),pollIntervalMs:20000});
+});
+app.post('/api/admin/notifications/read',requireAdminAuth,async(req,res)=>{
+  const state=await readJson(NOTIFICATIONS_FILE,{}),actor=notificationKey(req.adminUser);
+  const current=Array.isArray(state[actor])?state[actor]:[];
+  const known=buildAdminNotifications(await listSubmissions(),await listAuditLogs(100)).map(x=>x.id);
+  const requested=req.body?.all===true?known:(Array.isArray(req.body?.ids)?req.body.ids.filter(x=>typeof x==='string'&&x.length<=300):[]);
+  state[actor]=Array.from(new Set([...current,...requested.filter(id=>known.includes(id))])).slice(-500);
+  await writeJsonAtomic(NOTIFICATIONS_FILE,state);
+  return res.json({success:true,readCount:state[actor].length});
 });
 
 app.get('/api/admin/submissions', requireAdminAuth, async (req, res) => {

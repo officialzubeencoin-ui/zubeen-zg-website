@@ -13,7 +13,8 @@
     settings: 'Settings',
     team: 'Identity & Access',
     finance: 'Financial Control Centre',
-    marketing: 'Marketing & Social Media'
+    marketing: 'Marketing & Social Media',
+    notifications: 'Notification Centre'
   };
 
   const state = {
@@ -31,7 +32,9 @@
     websiteSection: 'homepage',
     websiteData: null,
     securityData: null,
-    settingsData: null
+    settingsData: null,
+    notificationTimer: null,
+    notificationUnread: 0
   };
 
   // Safe DOM construction helper (never parses untrusted HTML)
@@ -390,7 +393,7 @@
     document.getElementById('sidebar-email').textContent = status.user.displayName || status.user.email || '';
     document.querySelectorAll('.nav-item').forEach(btn => {
       const mod = btn.dataset.module;
-      btn.hidden = status.user.role === 'helper' ? !['dashboard', 'inbox', 'website'].includes(mod) : (mod === 'team' && status.user.role !== 'super_admin');
+      btn.hidden = status.user.role === 'helper' ? !['dashboard', 'inbox', 'website', 'notifications'].includes(mod) : (mod === 'team' && status.user.role !== 'super_admin');
     });
     const logoutBtn = document.getElementById('logout-btn');
     if (logoutBtn) logoutBtn.textContent = 'Sign Out';
@@ -398,6 +401,9 @@
     const hashModule = window.location.hash.replace('#', '').trim();
     if (MODULES[hashModule]) state.activeModule = hashModule;
     selectModule(state.activeModule);
+    refreshNotificationBadge();
+    if(state.notificationTimer)clearInterval(state.notificationTimer);
+    state.notificationTimer=setInterval(async()=>{await refreshNotificationBadge();if(state.activeModule==='notifications')loadModuleData();},20000);
   }
 
   function showLockedShell(status) {
@@ -422,7 +428,7 @@
 
   function selectModule(mod) {
     if (!MODULES[mod]) mod = 'dashboard';
-    if (state.user?.role === 'helper' && !['dashboard', 'inbox', 'website'].includes(mod)) mod = 'dashboard';
+    if (state.user?.role === 'helper' && !['dashboard', 'inbox', 'website', 'notifications'].includes(mod)) mod = 'dashboard';
     if (state.user?.role !== 'super_admin' && mod === 'team') mod = 'dashboard';
     if (state.countdownTick) {
       clearInterval(state.countdownTick);
@@ -486,6 +492,8 @@
       try {
         if (state.activeModule === 'intelligence') {
           root.replaceChildren(buildLockedNotice('Executive Intelligence Locked', 'Community records, financial reports and operational activity require an authenticated administrator session.'));
+        } else if (state.activeModule === 'notifications') {
+          root.replaceChildren(buildLockedNotice('Notification Centre Locked', 'Sign in to view protected operational notifications.'));
         } else if (state.activeModule === 'dashboard') {
           const [market, timer] = await Promise.all([
             fetchPublicJson('/api/market-data', { status: 'Unavailable' }),
@@ -537,7 +545,10 @@
     }
 
     try {
-      if (state.activeModule === 'intelligence') {
+      if (state.activeModule === 'notifications') {
+        const data = await api('/api/admin/notifications');
+        renderNotificationCentre(root, data);
+      } else if (state.activeModule === 'intelligence') {
         const [ov, financeResult] = await Promise.allSettled([api('/api/admin/overview'), api('/api/admin/financial')]);
         if (ov.status !== 'fulfilled') throw ov.reason;
         renderExecutiveIntelligence(root, ov.value, financeResult.status === 'fulfilled' ? financeResult.value : null);
@@ -817,6 +828,59 @@
     ]);
 
     root.replaceChildren(connCard);
+  }
+
+  // ==================== REAL-TIME NOTIFICATION CENTRE ====================
+  function updateNotificationBadge(count){
+    state.notificationUnread=Math.max(0,Number(count)||0);
+    const badge=document.getElementById('badge-notifications');
+    if(badge){badge.textContent=state.notificationUnread>99?'99+':String(state.notificationUnread);badge.hidden=state.notificationUnread===0;}
+    const bell=document.getElementById('notification-bell');
+    const count=document.getElementById('notification-bell-count');
+    if(bell)bell.setAttribute('aria-label',state.notificationUnread+' unread notifications');
+    if(count){count.textContent=state.notificationUnread>99?'99+':String(state.notificationUnread);count.hidden=state.notificationUnread===0;}
+  }
+  async function refreshNotificationBadge(){
+    if(!state.user)return;
+    try{const data=await api('/api/admin/notifications');updateNotificationBadge(data.unreadCount);}
+    catch{}
+  }
+  function renderNotificationCentre(root,data){
+    updateNotificationBadge(data.unreadCount);
+    const items=Array.isArray(data.items)?data.items:[];
+    const filter=el('select',{class:'notification-filter'},[
+      el('option',{value:'all',text:'All notifications'}),
+      el('option',{value:'unread',text:'Unread only'})
+    ]);
+    const list=el('div',{class:'notification-list'});
+    const markAll=el('button',{type:'button',class:'btn-gold btn-sm',text:'Mark all as read'});
+    const draw=()=>{
+      const shown=items.filter(x=>filter.value==='all'||!x.read);
+      list.replaceChildren(...(shown.length?shown.map(item=>{
+        const row=el('article',{class:'notification-row '+(item.read?'is-read':'is-unread')},[
+          el('div',{class:'notification-mark '+(item.level==='warning'?'is-warning':'')}),
+          el('div',{class:'notification-copy'},[
+            el('div',{class:'notification-meta'},[el('span',{class:'notification-kind',text:String(item.kind||'event').toUpperCase()}),el('time',{text:fmtDate(item.at)})]),
+            el('strong',{text:item.title||'Notification'}),
+            el('p',{text:item.detail||'No additional details.'})
+          ]),
+          !item.read?el('button',{type:'button',class:'btn-secondary btn-sm',text:'Mark read',onClick:async()=>{try{await api('/api/admin/notifications/read',{method:'POST',body:JSON.stringify({ids:[item.id]})});item.read=true;updateNotificationBadge(Math.max(0,state.notificationUnread-1));draw();}catch(err){toast(err.message,true);}}}):el('span',{class:'notification-read-label',text:'READ'})
+        ]);
+        row.addEventListener('click',e=>{if(e.target.closest('button'))return;if(item.href&&item.href.startsWith('#'))selectModule(item.href.slice(1));});
+        return row;
+      }):[el('div',{class:'notification-empty'},[el('strong',{text:'You are all caught up'}),el('p',{text:'New registrations, support requests and important admin events will appear here automatically.'})])]));
+    };
+    filter.addEventListener('change',draw);
+    markAll.addEventListener('click',async()=>{markAll.disabled=true;try{await api('/api/admin/notifications/read',{method:'POST',body:JSON.stringify({all:true})});items.forEach(x=>x.read=true);updateNotificationBadge(0);draw();toast('All notifications marked as read.');}catch(err){toast(err.message,true);}finally{markAll.disabled=false;}});
+    const header=el('section',{class:'notification-hero'},[
+      el('div',null,[el('p',{class:'notification-kicker',text:'ZG / OPERATIONS SIGNALS'}),el('h2',{text:'Notification Centre'}),el('p',{text:'New community registrations, support requests and important administrative events.'})]),
+      el('div',{class:'notification-live'},[el('i'),el('span',{text:'AUTO-REFRESH · 20 SEC'})])
+    ]);
+    root.replaceChildren(header,el('section',{class:'notification-toolbar'},[
+      el('div',{class:'notification-summary'},[el('strong',{text:String(data.unreadCount||0)}),el('span',{text:'UNREAD ALERTS'})]),
+      filter,markAll
+    ]),list,el('p',{class:'notification-footnote',text:'Notifications are generated from saved server records and audit logs. Financial notifications reflect entries recorded by an administrator; they do not indicate blockchain payment confirmation.'}));
+    draw();
   }
 
   // ==================== EXECUTIVE INTELLIGENCE ====================
@@ -2006,6 +2070,7 @@
     document.getElementById('drawer-close')?.addEventListener('click', closeDrawer);
     document.getElementById('drawer-backdrop')?.addEventListener('click', closeDrawer);
     document.getElementById('refresh-module-btn')?.addEventListener('click', loadModuleData);
+    document.getElementById('notification-bell')?.addEventListener('click',()=>selectModule('notifications'));
 
     document.querySelectorAll('.nav-item').forEach(btn => {
       btn.addEventListener('click', () => selectModule(btn.dataset.module));
@@ -2093,6 +2158,8 @@
         // Proceed to sign-in view cleanly
       }
       state.user = null;
+      if(state.notificationTimer){clearInterval(state.notificationTimer);state.notificationTimer=null;}
+      updateNotificationBadge(0);
       const status = await api('/api/admin/auth/status').catch(() => ({ configured: true, authenticated: false }));
       showAuthGate(status);
       toast('Signed out securely.');
